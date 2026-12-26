@@ -44,6 +44,81 @@ export interface SessionInfo {
   sources?: { table_name: string; source: string }[];
 }
 
+/** One car in the whole-session answer. Its lists have one entry for each lap from the first; null where the feed lost it. */
+export interface ReplayDriver {
+  number: number;
+  code: string;
+  name: string;
+  team: string;
+  color: string | null;
+  /** 0 is a start from the pit lane; null outside races */
+  grid: number | null;
+  position: number | null;
+  classified: string | null;
+  status: string;
+  start: (number | null)[];
+  end: (number | null)[];
+  /** a letter for each lap: S, M, H, I, W or ? */
+  tyre: string;
+  age: (number | null)[];
+  time: (number | null)[];
+  sectors: (number | null)[][];
+  place: (number | null)[];
+  /** laps that ended in the pits, and laps whose time was deleted */
+  pit: number[];
+  deleted: number[];
+  /** the fastest lap with telemetry, at 212 even steps of distance from line to line */
+  trace: { lap: number; time: number; t: number[]; speed: number[]; throttle: number[]; brake: number[];
+           gear: number[] } | null;
+}
+
+/**
+ * Everything about a session that does not change while it is replayed, in one answer. Times are seconds from the start of a
+ * race, or of the session where nobody races; add `t0` for the session time the other requests want.
+ */
+export interface Replay {
+  session_key: string;
+  session: { year: number | null; round: number | null; event_name: string; session_name: string; location: string;
+             date_utc: string | null };
+  sources: string[];
+  /** whether `/frames` has positions of the cars */
+  positions: boolean;
+  t0: number;
+  end: number;
+  laps: number;
+  /** even steps round the lap, in tenths of a metre, without the point that would close it */
+  track: { length_m: number | null; rotation_deg: number; x: number[]; y: number[]; z: number[] };
+  /** at: share of the lap */
+  corners: { name: string; x: number; y: number; at: number }[];
+  drivers: ReplayDriver[];
+  messages: [t: number, lap: number | null, kind: string, reason: string | null, codes: string[], flag: string | null,
+             text: string][];
+  /** [t, air, track, humidity, wind in m/s, 1 is rain] */
+  weather: number[][];
+  yellow: [from: number, to: number, lap: number | null, sectors: number[]][];
+  neutral: [from: number, to: number, kind: "sc" | "vsc" | "red"][];
+  /** each change: grip 1 is low, overtake 1 is on */
+  grip: [t: number, low: number][];
+  overtake: [t: number, on: number][];
+}
+
+/** A weekend in the calendar. No sessions: it was raced, but is not on this computer. */
+export interface CalendarWeekend {
+  round: number;
+  /** without "Grand Prix" */
+  name: string;
+  circuit: string;
+  date: string;
+  laps: number | null;
+  sessions: string[];
+}
+
+export interface Calendar {
+  seasons: { year: number; weekends: CalendarWeekend[] }[];
+  /** each circuit's shape as points in a box of 100, turned as maps show it */
+  outlines: Record<string, [number, number][]>;
+}
+
 /** The weather expected at a session's start: forecast if upcoming, else as archived then. */
 export interface SessionForecast {
   session: "Race" | "Sprint";
@@ -636,6 +711,8 @@ export interface ConstructorStanding {
   wins: number;
   podiums: number;
   drivers: { abbreviation: string; points: number }[];
+  /** Points scored each round, lined up with `Standings.rounds`. */
+  points_by_round?: number[];
 }
 
 export type StandingsMoment = "before" | "after";
@@ -989,13 +1066,13 @@ export interface PitWindows {
 
 async function failure(response: Response): Promise<HttpError> {
   const detail = await response.json().catch(() => ({ detail: response.statusText }));
-  return new HttpError(detail.detail ?? `request failed: ${response.status}`, response.status);
+  return new HttpError(harmless(detail.detail) ?? `request failed: ${response.status}`, response.status);
 }
 
 async function post<T>(path: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(path, { method: "POST", signal });
   if (!response.ok) throw await failure(response);
-  return (await response.json()) as T;
+  return harmless((await response.json()) as T);
 }
 
 /**
@@ -1049,14 +1126,31 @@ export async function prefetchSeason(key: string, signal?: AbortSignal): Promise
   }
 }
 
+/**
+ * Outside words go into HTML that is put together from strings (names from the timing feed, what race control wrote, events),
+ * so the characters that could start a tag or end an attribute are swapped for their printed forms as the answer comes in.
+ * An & alone is harmless: what it spells is only ever text.
+ */
+const PRINTED: Record<string, string> = { "<": "\u2039", ">": "\u203a", '"': "\u201d", "'": "\u2019", "`": "\u2019" };
+export function harmless<T>(value: T): T {
+  if (typeof value === "string") return value.replace(/[<>"'`]/g, (c) => PRINTED[c]!) as T;
+  if (Array.isArray(value)) return value.map(harmless) as T;
+  if (value === null || typeof value !== "object") return value;
+  return Object.fromEntries(Object.entries(value).map(([k, v]) => [harmless(k), harmless(v)])) as T;
+}
+
 async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(path, { signal });
   if (!response.ok) throw await failure(response);
-  return (await response.json()) as T;
+  return harmless((await response.json()) as T);
 }
 
 export const api = {
   sessions: (signal?: AbortSignal) => get<SessionSummary[]>("/api/sessions", signal),
+  /** Every weekend since the first season covered, with the sessions this computer has, and each circuit's shape. */
+  calendar: (signal?: AbortSignal) => get<Calendar>("/api/calendar", signal),
+  /** The whole of a session that does not change while it is replayed. */
+  replay: (key: string, signal?: AbortSignal) => get<Replay>(`/api/sessions/${key}/replay`, signal),
   info: (key: string, signal?: AbortSignal) => get<SessionInfo>(`/api/sessions/${key}`, signal),
   state: (key: string, t: number, signal?: AbortSignal) =>
     get<SessionState>(`/api/sessions/${key}/state?t=${t.toFixed(2)}`, signal),

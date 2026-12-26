@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api, clearAnswers, LIVE_KEY, prefetchSeason } from "./api";
+import { api, clearAnswers, harmless, LIVE_KEY, prefetchSeason } from "./api";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -63,5 +63,19 @@ describe("the season screens' shared answers", () => {
     expect(new Set(urls).size).toBe(urls.length);
     await expect(api.title("2026_19_R", "after")).resolves.toBeDefined();
     expect(fetchMock).toHaveBeenCalledTimes(urls.length);        // already there when the screen opens
+  });
+});
+
+describe("words from outside", () => {
+  it("can never become part of the page", async () => {
+    const nasty = { event_name: `<img src=x onerror=alert('1')>`, "<b>": [{ text: `" onclick="go()` }, 4, null, true] };
+    serve(nasty);
+    const got = await api.info("2026_19_R");
+    const box = document.createElement("div");
+    box.innerHTML = `<p title="${JSON.stringify(got).replaceAll('"', "")}">${(got as unknown as typeof nasty).event_name}</p>`;
+    expect(box.querySelectorAll("*").length).toBe(1);
+    expect(box.firstElementChild!.getAttributeNames()).toEqual(["title"]);
+    expect(harmless(nasty)["<b>"]).toBeUndefined();
+    expect(harmless([4, null, true, "São Paulo & D'Ambrosio"])).toEqual([4, null, true, "São Paulo & D’Ambrosio"]);
   });
 });

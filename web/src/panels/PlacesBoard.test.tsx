@@ -153,7 +153,7 @@ describe("PlacesBoard", () => {
     expect(line.textContent).toContain("6 sets");
     expect(line.textContent).toContain("hard: 1 lap");
     // A plan the car has no sets for is named, not silently missing.
-    expect(line.textContent).toContain("hard 25 > hard 26 (needs 2 hard sets, has 1)");
+    expect(line.textContent).toContain("hard 25 › hard 26 (needs 2 hard sets, has 1)");
   });
 
   it("shows the laps on the set each stint starts on", async () => {
