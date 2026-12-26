@@ -165,7 +165,8 @@ export function fresh() {
 
   const best = (d: Driver, t: number) => {
       let b = Infinity;
-      for (let l = 0; l < d.last && d.T[l + 1] <= t; l++) if (!d.del.includes(l + 1)) b = Math.min(b, d.lt[l] ?? Infinity);
+      for (let l = 0; l < d.last && d.T[l + 1] <= t; l++)
+        if (!d.del.includes(l + 1)) b = Math.min(b, d.lt[l] ?? Infinity);
       return b;
     }, // in a session nobody wins, the best lap so far gives the place
     laps = (d: Driver, f: (l: number) => number) => Array.from({ length: d.last + 1 }, (_, l) => f(l));
@@ -231,7 +232,8 @@ export function learn() {
       let s = 0;
       return [0, ...a.map(v => (s += v || 0))];
     },
-    most = (a: Record<string, number[]>) => Math.ceil(Math.max(1, ...Object.values(a).map(b => b[b.length - 1])) * 0.103) * 10;
+    most = (a: Record<string, number[]>) =>
+      Math.ceil(Math.max(1, ...Object.values(a).map(b => b[b.length - 1])) * 0.103) * 10;
   REP = {};
   for (const d of D) if (d.run) REP[d.team] ??= d;
   rounds = Math.max(1, R.rounds.length);
@@ -308,8 +310,7 @@ const mix3 = (a: number[], b: number[], k: number) => [0, 1, 2].map(i => a[i] + 
 
 /* ---------- numbers some of the pictures need */
 const byTeam = () => V.standings[1] == 1,
-  ptsOf = (d: Driver): number[] | null =>
-    (byTeam() ? (REP[d.team] == d ? TSUM[d.team] : null) : SUM[d.c]) ?? null, // after each race, of a driver or, once for its two drivers, of a team
+  ptsOf = (d: Driver): number[] | null => (byTeam() ? (REP[d.team] == d ? TSUM[d.team] : null) : SUM[d.c]) ?? null, // after each race, of a driver or, once for its two drivers, of a team
   full = () => POINTS[+byTeam()];
 export const QX = () => V.crews[1];
 /** The chance of a driver to come in one of the first n places. */
@@ -375,7 +376,18 @@ const last = (y: (d: Driver, l: number) => number | null) => {
     x = R.race ? LX(l) : CLOCKX(all ? TE : S.t);
   return endTags(
     D.filter(d => d.run && (!R.race || d.last >= Math.min(l, N - 3))),
-    d => y(d, R.race ? Math.min(l, d.last) : all ? d.last : Math.max(0, d.T.findLastIndex(t => t <= S.t))),
+    d =>
+      y(
+        d,
+        R.race
+          ? Math.min(l, d.last)
+          : all
+            ? d.last
+            : Math.max(
+                0,
+                d.T.findLastIndex(t => t <= S.t),
+              ),
+      ),
     x + (GEO.w > 420 ? 12 : 7),
     GEO.rh < 22 ? 13 : 15,
   );
@@ -464,14 +476,7 @@ export const F = {
     view: [SHAPES.YAW, 0.44],
     st: 1,
     sort: "now",
-    box: () => [
-      -SHAPES.BOX[0] - 0.204,
-      SHAPES.BOX[0] + 0.204,
-      0,
-      1.3,
-      -SHAPES.BOX[1] - 0.163,
-      SHAPES.BOX[1] + 0.163,
-    ],
+    box: () => [-SHAPES.BOX[0] - 0.204, SHAPES.BOX[0] + 0.204, 0, 1.3, -SHAPES.BOX[1] - 0.163, SHAPES.BOX[1] + 0.163],
     rate: () => 0,
     full: 1,
     line(d, i, l, o) {
@@ -533,9 +538,13 @@ export const F = {
       put(o, tone(d, 0.42));
     },
     tags: () => [
-      ...(R.race ? [0, 30, 60, 90] : [0, 1, 2, 3, 4]).map(
-        (g): Tag => ({ x: left() - 8, y: GY(g), t: g ? g + " s" : R.race ? "Leader" : "Fastest", a: "r", g: 1 }),
-      ),
+      ...(R.race ? [0, 30, 60, 90] : [0, 1, 2, 3, 4]).map((g): Tag => ({
+        x: left() - 8,
+        y: GY(g),
+        t: g ? g + " s" : R.race ? "Leader" : "Fastest",
+        a: "r",
+        g: 1,
+      })),
       ...last((d, l) => (gapEnd(d, l) > gmax() ? null : GY(gapEnd(d, l)))),
     ],
   },
@@ -1113,7 +1122,7 @@ export function fill(n: Name) {
     else if (d?.run && l < d.last) f.dot?.(d, l, o);
     BP[q] = o[0];
     BP[q + 1] = o[1];
-    BP[q + 2] = o[2] + (f.flat ? (d && !f.dotN ? role(d) * 2 : 0) + 1 : 0);
+    BP[q + 2] = o[2] + (f.flat ? (f.dotN ? 1 : d ? role(d) : 0) * 2 + 1 : 0); // above every line; yours above the others
     BP[q + 3] = o[3];
     BC[q] = o[4];
     BC[q + 1] = o[5];
