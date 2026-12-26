@@ -1,5 +1,7 @@
 """API tests against a small lake built on the fly, so they need no network and no real data."""
 
+from types import SimpleNamespace
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -382,6 +384,7 @@ def test_requests_arriving_together_load_a_session_once(monkeypatch, tmp_path):
 def test_a_whole_session_comes_in_one_answer_counted_from_the_start(client):
     body = client.get(f"/api/sessions/{KEY}/replay").json()
     assert (body["t0"], body["end"], body["laps"]) == (START, 276.0, 3)
+    assert body["session"]["session_name"] == "Race" and body["session"]["year"] == 2024 and body["positions"] is True
     lead, second = body["drivers"]
     assert (lead["code"], lead["name"], lead["color"]) == ("LEA", "A Leader", "ff0000")
     assert lead["end"] == [90.0, 180.0, 270.0] and second["end"] == [96.0, 186.0, 276.0]
@@ -399,6 +402,13 @@ def test_a_lap_the_feed_lost_leaves_a_hole_and_moves_nothing(client):
     lead, second = replay_view.of(data)["drivers"]
     assert lead["end"] == [90.0, None, 270.0] and lead["tyre"] == "M??" and second["tyre"] == "W??"
     assert lead["sectors"][1] == [None, None, None]
+
+
+def test_a_session_without_names_takes_them_from_the_nearest_one_that_has_them(client):
+    data = session_store.load(KEY)
+    nameless = SimpleNamespace(meta=data.meta, drivers=data.drivers.assign(full_name="None None", team_name=None, team_color=None))
+    assert [(r["full_name"], r["team_name"], r["team_color"]) for r in replay_view._people(nameless)] == \
+        [(r["full_name"], r["team_name"], r["team_color"]) for r in data.drivers.to_dict("records")]
 
 
 def test_flags_become_periods_with_a_start_and_an_end():

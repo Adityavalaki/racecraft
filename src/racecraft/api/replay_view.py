@@ -42,13 +42,16 @@ def of(data) -> dict:
     first = data.laps[data.laps["lap_number"] == 1]["lap_start_t"].min() if race and len(data.laps) else None
     t0 = data.t_start if first is None or pd.isna(first) else float(first)
     laps = {int(n): group for n, group in data.laps.groupby("driver_number")}
-    drivers = [_driver(data, row, laps.get(int(row["driver_number"])), t0) for row in data.drivers.to_dict("records")]
+    drivers = [_driver(data, row, laps.get(int(row["driver_number"])), t0) for row in _people(data)]
     lengths = [d["trace"].pop("length_m") for d in drivers if d["trace"]]
     corners, rotation = _circuit(data)
     codes = {d["number"]: d["code"] for d in drivers}
     said = penalties.feed(data.race_control, data.drivers, float("inf"), limit=1_000_000)[::-1]
     return {
         "session_key": data.session_key,
+        "session": _session(data.meta),
+        "sources": sorted({s["source"] for s in data.sources}),
+        "positions": bool(data.position),
         "t0": t0,
         "end": _round(data.t_end - t0, 2),
         "laps": _int(data.meta.get("total_laps")) or max((len(d["end"]) for d in drivers), default=0),
@@ -64,6 +67,29 @@ def of(data) -> dict:
         "grip": _switches(data.race_control, t0, "LOW GRIP CONDITIONS", "NORMAL GRIP CONDITIONS"),
         "overtake": _switches(data.race_control, t0, "OVERTAKE ENABLED", "OVERTAKE DISABLED"),
     }
+
+
+def _session(meta: dict) -> dict:
+    """What the session is called. A live one knows its event but not its number in the season."""
+    return {"year": _int(meta.get("year")), "round": _int(meta.get("round")), "event_name": _text(meta.get("event_name")) or "",
+            "session_name": _text(meta.get("session_name")) or "", "location": _text(meta.get("location")) or "",
+            "date_utc": None if pd.isna(meta.get("date_utc")) else str(meta["date_utc"])}
+
+
+def _people(data) -> list[dict]:
+    """The cars of the session. Three practices came without names or teams: those are read from the session nearest to it."""
+    rows = data.drivers.to_dict("records")
+    unnamed = [r for r in rows if _text(r["team_name"]) is None or _text(r["full_name"]) is None]
+    if unnamed and data.meta.get("date_utc") is not None:
+        con = connect()
+        if has_table(con, "results"):
+            known = con.execute("""select driver_number, abbreviation, full_name, team_name, team_color
+                                   from results join sessions using (session_key) where team_name is not null
+                                   order by abs(epoch(date_utc) - epoch(?::timestamptz))""", [data.meta["date_utc"]]).df()
+            near = known.drop_duplicates("driver_number").set_index("driver_number").to_dict("index")
+            for row in unnamed:
+                row.update({k: v for k, v in near.get(row["driver_number"], {}).items() if _text(row[k]) is None})
+    return rows
 
 
 def _driver(data, row: dict, laps: pd.DataFrame | None, t0: float) -> dict:
@@ -220,4 +246,4 @@ def _int(value) -> int | None:
 def _text(value) -> str | None:
     """What the feed wrote, without the ways it says nothing."""
     text = "" if value is None or (not isinstance(value, str) and pd.isna(value)) else str(value).strip()
-    return None if text in ("", "None", "nan") else text
+    return None if text in ("", "None", "None None", "nan") else text
