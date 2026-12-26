@@ -90,7 +90,7 @@ export const VIEW: Record<string, View> = {
     of: "prediction",
     lay: "both",
     w: 430,
-    say: () => `<em>Each dot is one of 1,000 simulated races,</em> at the place where ${drv()} finished in it.`,
+    say: () => `<em>Each dot is one of 1,000 simulated races</em>, at the place where ${drv()} finished in it.`,
   },
   stewards: {
     f: "cases",

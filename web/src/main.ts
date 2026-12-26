@@ -1,4 +1,4 @@
-/* The start. Every lamp is one real step, and the app is already on the page behind them. */
+/* The start. Every lamp is one real step. The app comes up behind them with its first session; before that nothing in it can be pressed. */
 import * as world from "./draw/world";
 import { R, S, calm } from "./race/engine";
 import { SCR } from "./views";
@@ -61,13 +61,12 @@ async function start() {
 
   await sure(lists);
   lamp(2); // what there is
-  if (!SOLO && !kept().first) {
-    P.first = true; // the first start comes next, and there is only the ground behind it
-    app.classList.add("away");
-  }
+  P.first = !SOLO && !kept().first; // the first start comes next, and there is only the ground behind it
   const wanted = new URLSearchParams(location.search).get("session") ?? "",
     id = SOLO && /^[A-Za-z0-9_]{1,40}$/.test(wanted) ? wanted : newest();
   if (id) await sure(() => open(id));
+  app.inert = false;
+  if (!P.first) app.classList.remove("away");
   lamp(3); // the session
 
   await Promise.race([document.fonts.ready, wait(2500)]);

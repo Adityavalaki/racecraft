@@ -495,11 +495,15 @@ const size = () => {
   hard = true;
   names();
 };
-/* only while things fly: if more than half the frames are late, fewer pixels are drawn. If that did not help, it goes back and stops trying */
+/* only while things fly: if more than half the frames are late, fewer pixels are drawn. If that did not help, it goes back and stops
+   trying. The computer can also have been busy with something else, such as the forecast right after the start: a minute later all the
+   pixels get a second chance */
 let qt = 0,
   qn = 0,
   ql = 0,
   qs = 0,
+  low = 0,
+  again = true,
   lock = false;
 const pace = (raw: number, n: number) => {
   if (lock) return;
@@ -520,8 +524,16 @@ const pace = (raw: number, n: number) => {
   } else if (late && DPR > 0.8) {
     qs = avg;
     Q *= 0.75;
+    low = n;
     size();
-  } else qs = 0;
+  } else {
+    qs = 0;
+    if (Q < 1 && again && n - low > 60_000) {
+      again = false;
+      Q = 1;
+      size();
+    }
+  }
   qt = n;
   qn = ql = 0;
 };

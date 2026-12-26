@@ -326,7 +326,8 @@ const gmax = () => (R.race ? 100 : 5),
   PY = (t: number) => TOP() - 16 - clamp((t - LTB) / (LTH - LTB)) * (GEO.h - 34),
   WX = (r: number) => left() + (wide() * r) / rounds, // a weekend of the season
   SY = (p: number) => BOT() + 16 + (p / full()) * (GEO.h - 30);
-export const CX = (v: number) => left() + ((v - Q0) / (QX() - Q0)) * (ENDX() + 80 - left());
+const CREWX = () => ENDX() + 64; // the end of a crew's line; its figure has to stand beside it, inside the window
+export const CX = (v: number) => left() + ((v - Q0) / (QX() - Q0)) * (CREWX() - left());
 const QXX = (v: number) => left() + (Math.min(0.92, v) / 0.92) * (ENDX() - left()),
   on = (r: number) => PAIR[r].some(d => R.mates[V.mates[0]]?.[2].includes(d.c)),
   finRow = (d: Driver) => (hidden() ? PL[d.i][1] : D.filter(x => x.run && x.fin < d.fin).length),
@@ -833,7 +834,7 @@ export const F = {
     },
     line(d, i, _l, o) {
       const r = CREW.findIndex(c => c[0] == d.team);
-      o[0] = i ? lerp(left(), ENDX() + 80, PU[i] / N) : LEFT();
+      o[0] = i ? lerp(left(), CREWX(), PU[i] / N) : LEFT();
       o[1] = r < 0 ? RY(ROW[d.i]) : i > K ? crewY[r] : lerp(RY(ROW[d.i]), crewY[r], sm(i / K));
       o[3] = r < 0 ? 0 : 0.8;
       put(o, mix3(PAL.k, PAL.g, 0.62));
@@ -850,7 +851,7 @@ export const F = {
     },
     tags: () =>
       CREW.map((c, r) => ({
-        x: ENDX() + 92,
+        x: CREWX() + 12,
         y: crewY[r],
         t: `${Math.abs(c[2]) < 0.005 ? "" : c[2] < 0 ? "−" : "+"}${Math.abs(c[2]).toFixed(2)}`,
         a: "l",
@@ -1042,18 +1043,18 @@ export const F = {
       put(o, r < 3 ? PAL.s : PAL.k);
     },
   },
-  /* nothing yet: every line lies below the stage and waits */
+  /* nothing yet: every line lies below the window and waits */
   blank: {
     ...still,
     sort: "now",
     line(d, i, _l, o) {
       o[0] = LX(PU[i]);
-      o[1] = BOT() - 60;
+      o[1] = BOT() - 140;
       put(o, tone(d));
     },
     dot(d, l, o) {
       o[0] = LX(l + 1);
-      o[1] = BOT() - 60;
+      o[1] = BOT() - 140;
       put(o, tone(d));
     },
   },

@@ -1588,6 +1588,10 @@ dialog::backdrop {
   transition: font-stretch 0.35s cubic-bezier(0.2, 0.9, 0.2, 1);
   white-space: nowrap;
 }
+/* a weekend this computer does not have */
+#rl .no {
+  font-weight: 420;
+}
 #rl button small {
   width: 1.7em;
   font:
@@ -2278,6 +2282,9 @@ kbd {
 @media (max-width: 1300px) {
   #race i {
     display: none;
+  }
+  #pick .sl input {
+    width: 88px;
   }
 }
 @media (max-width: 1000px) {

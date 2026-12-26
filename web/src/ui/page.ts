@@ -65,7 +65,7 @@ export function place(jump = false) {
     h = r.height || t.height || q.height,
     wd = r.width || q.width;
   if (!wd) return;
-  const mr = wd > 900 ? 112 : wd > 420 ? 88 : 68;
+  const mr = wd > 900 || (S.cur == "mates" && wd > 420) ? 112 : wd > 420 ? 88 : 68; // "VER +20.1" is the widest of what stands there
   Object.assign(FO.GEO, { w: wd, h: h || 400, rh: (h || 400) / cars, x0: wd > 420 ? 46 : 12, x1: wd - mr });
   tower.style.setProperty("--rh", (t.height || h) / cars + "px");
   tower.style.setProperty("--rf", clamp(((t.height || h) / cars) * 0.56, 13, 15.5).toFixed(1) + "px");
