@@ -241,6 +241,7 @@ class SessionData:
             # and draws a line to it across the circuit; dropped, the car has
             # no position there, and is not drawn.
             real = ~((values["x"] == 0) & (values["y"] == 0))
+            real[real] = ~_frozen(numbers[real], times[real], values["x"][real], values["y"][real])
             if not real.all():
                 numbers, times = numbers[real], times[real]
                 values = {c: v[real] for c, v in values.items()}
@@ -686,6 +687,23 @@ def load(session_key: str) -> SessionData:
     finally:
         with _lock:
             _loading.pop(key).set()
+
+
+def _frozen(numbers: np.ndarray, times: np.ndarray, x: np.ndarray, y: np.ndarray) -> np.ndarray:
+    """
+    The samples of the half minutes in which a car got 400 m or further and yet was hardly ever at a new place.
+
+    There the feed held the car still and let it jump. From lap 15 of Budapest 2026 every car was only ever at the
+    same 26 places (BUG-023): drawn as they came, all cars stand for three seconds and jump. No position is better,
+    as the interface works out where a car is from its lap times.
+    """
+    if not len(times):
+        return np.zeros(0, dtype=bool)
+    other = np.diff(numbers) != 0
+    step = np.concatenate([[0.0], np.where(other, 0.0, np.hypot(np.diff(x), np.diff(y)))])
+    part = np.concatenate([[0], np.cumsum(other | (np.diff(times // 30) != 0))])
+    size, moved, path = (np.bincount(part, weights=w) for w in (np.ones(len(step)), step > 0, step))
+    return ((path > 400 * POSITION_UNITS_PER_M) & (moved < size / 5))[part]
 
 
 def _smooth_positions(channel: "Channel", times: np.ndarray, bandwidth: float) -> tuple[list, list]:

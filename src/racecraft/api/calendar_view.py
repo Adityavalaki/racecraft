@@ -122,6 +122,8 @@ def outline(con, session_key: str, rotation: float | None) -> list[list[int]] | 
         if len(x) < 100:
             continue
         steps = np.hypot(np.diff(x, append=x[0]), np.diff(y, append=y[0]))        # the last step closes the lap
+        if (steps > 0).sum() < 100:                                              # hardly any different places (BUG-023)
+            continue
         if steps.max() > MAX_OUTLINE_STEP_FACTOR * np.median(steps[steps > 0]):
             continue
         along = np.concatenate([[0.0], np.cumsum(steps)])

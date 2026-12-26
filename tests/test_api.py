@@ -1,5 +1,6 @@
 """API tests against a small lake built on the fly, so they need no network and no real data."""
 
+import copy
 from types import SimpleNamespace
 
 import numpy as np
@@ -449,6 +450,28 @@ def test_the_map_is_there_although_positions_stop_before_the_fastest_laps(client
         data.laps[data.laps["lap_number"] == 3].assign(lap_number=3 + i, lap_time_s=80.0 - i, lap_end_t=START + 360 + i)
         for i in range(1, 9)])
     assert len(data._build_outline()) == 601
+
+
+def test_positions_the_feed_held_still_are_dropped_and_real_ones_stay():
+    """BUG-023: from lap 15 of Budapest 2026 every car was only ever at the same 26 places."""
+    t = np.arange(0, 180, 0.25)
+    driven = 600.0 * t                                                        # 60 m/s, in tenths of a metre
+    held = np.where(t < 90, driven, np.floor(driven / 1600) * 1600)          # after 90 s it stands for 2.7 s and jumps 160 m
+    parked = np.full(len(t), 500.0)
+    cars = np.repeat([1, 4, 44], len(t))
+    gone = session_store._frozen(cars, np.tile(t, 3), np.concatenate([driven, held, parked]), np.zeros(3 * len(t)))
+    assert not gone[cars == 1].any() and not gone[cars == 44].any()
+    assert gone[cars == 4].tolist() == (t >= 90).tolist()
+
+
+def test_a_session_without_positions_borrows_the_circuit_of_the_nearest_one_at_the_same_place(client):
+    data = session_store.load(KEY)
+    other = copy.copy(data)
+    other.session_key, other.outline, other.heights, other.position = "2025_01_FP1", [], [], {}
+    body = replay_view.of(other)
+    assert body["positions"] is False and body["track"]["x"] == [p[0] for p in data.outline[:-1]]
+    other.meta = {**data.meta, "location": "Nowhere"}
+    assert replay_view.of(other)["track"]["x"] == []
 
 
 def test_the_calendar_lists_what_is_here_and_what_is_not_with_each_circuits_shape(client, tmp_path, monkeypatch):

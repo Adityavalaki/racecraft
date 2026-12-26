@@ -18,7 +18,7 @@ import json
 import numpy as np
 import pandas as pd
 
-from racecraft.api import penalties, telemetry, timing
+from racecraft.api import penalties, session, telemetry, timing
 from racecraft.model import circuit
 from racecraft.store.db import connect, has_table
 
@@ -46,7 +46,8 @@ def of(data) -> dict:
     drivers = [_driver(data, row, laps.get(int(row["driver_number"])), t0) for row in _people(data)]
     lengths = [d["trace"].pop("length_m") for d in drivers if d["trace"]]
     length = float(np.median(lengths)) if lengths else None
-    corners, rotation = _circuit(data, length)
+    home = _home(data)
+    corners, rotation = _circuit(home, length)
     codes = {d["number"]: d["code"] for d in drivers}
     # Blue flags and sector flags are left out: they repeat a state, and `yellow` has it as periods.
     said = [m for m in penalties.feed(data.race_control, data.drivers, float("inf"), limit=1_000_000)[::-1]
@@ -60,7 +61,7 @@ def of(data) -> dict:
         "end": _round(data.t_end - t0, 2),
         "laps": _int(data.meta.get("total_laps")) or max((len(d["end"]) for d in drivers), default=0),
         "track": {"length_m": _round(length, 0), "rotation_deg": rotation,
-                  "x": [p[0] for p in data.outline[:-1]], "y": [p[1] for p in data.outline[:-1]], "z": data.heights},
+                  "x": [p[0] for p in home.outline[:-1]], "y": [p[1] for p in home.outline[:-1]], "z": home.heights},
         "corners": corners,
         "drivers": drivers,
         "messages": [[_round(m["t"] - t0, 1), m["lap"], m["kind"], m["reason"],
@@ -156,6 +157,21 @@ def _trace(data, number: int, laps: pd.DataFrame) -> dict | None:
                 **{name: [round(v) for v in even(name).tolist()] for name in ("speed", "throttle")},
                 "brake": [int(lap["brake"][i]) for i in nearest], "gear": [int(lap["gear"][i]) for i in nearest]}
     return None
+
+
+def _home(data):
+    """The session that draws the circuit: this one, or the nearest in time at the same place. A live session has no
+    positions, and two practices came without them."""
+    place, con = _text(data.meta.get("location")), connect()
+    if len(data.outline) > 2 or place is None or not has_table(con, "sessions"):
+        return data
+    others = con.execute("""select session_key, location from sessions where session_key <> ?
+                            order by abs(epoch(date_utc) - epoch(?::timestamptz))""",
+                         [data.session_key, None if pd.isna(data.meta.get("date_utc")) else data.meta["date_utc"]]).fetchall()
+    for key, where in others:
+        if circuit.canonical_circuit(str(where)) == circuit.canonical_circuit(place) and session.load(key).outline:
+            return session.load(key)
+    return data
 
 
 def _circuit(data, length: float | None) -> tuple[list[dict], float]:
