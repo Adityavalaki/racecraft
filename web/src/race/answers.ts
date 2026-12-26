@@ -87,6 +87,10 @@ export type Review = [
 export interface Answers {
   win: Win[];
   pred: Chance[];
+  /** how many times the race and the season were simulated */
+  sims: { race: number; season: number };
+  /** the forecast was saved before the race, not worked out later from what was known before it */
+  foretold: boolean;
   stand: Stand[];
   cons: [team: string, colour: string, points: number, wins: number][];
   /** the rounds counted in stand and tpts, without "Grand Prix"; tpts has each team's points round by round */
@@ -107,6 +111,8 @@ export interface Answers {
 export const NOTHING: Answers = {
   win: [],
   pred: [],
+  sims: { race: 1000, season: 10000 },
+  foretold: false,
   stand: [],
   cons: [],
   rounds: [],
@@ -125,8 +131,9 @@ export const NOTHING: Answers = {
 /** A team keeps the colour it has in the session on screen, also where the season gives a later one. */
 const tint = (r: Race, team: string | null, own: string | null) => r.drv.find(d => d.team == team)?.hex ?? colour(own);
 
-export const windows = (a: PitWindows): Win => ({
-  lap: a.lap,
+/** lap: how many laps were done when it was asked */
+export const windows = (a: PitWindows, lap: number): Win => ({
+  lap,
   cars: Object.fromEntries(
     a.cars.flatMap(({ abbreviation, window: w }) =>
       w?.costs?.length && abbreviation
@@ -140,7 +147,9 @@ export const windows = (a: PitWindows): Win => ({
     ),
   ),
 });
-export const prediction = (a: Prediction): Partial<Answers> => ({
+export const prediction = (a: Prediction, r: Race): Partial<Answers> => ({
+  sims: { ...r.sims, race: a.basis.runs },
+  foretold: a.before_race,
   pred: a.drivers.map(d => [d.abbreviation, d.win, d.podium, d.points, d.expected, d.p10, d.p50, d.p90, d.finish ?? []]),
 });
 export const standings = (a: Standings, r: Race): Partial<Answers> => ({
@@ -158,7 +167,8 @@ export const standings = (a: Standings, r: Race): Partial<Answers> => ({
   tpts: Object.fromEntries(a.constructors.map(c => [c.team, c.points_by_round ?? []])),
   rounds: (a.rounds ?? []).map(q => q.event_name.replace(" Grand Prix", "")),
 });
-export const title = (a: TitleOdds): Partial<Answers> => ({
+export const title = (a: TitleOdds, r: Race): Partial<Answers> => ({
+  sims: { ...r.sims, season: a.runs },
   title: a.drivers.slice(0, 6).map(d => [d.abbreviation, d.title, Math.round(d.expected_points)]),
 });
 export const crews = (a: PitCrews, r: Race): Partial<Answers> => ({

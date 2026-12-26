@@ -1,0 +1,98 @@
+/* The season's and the models' answers about the session on screen: sent for when a picture needs one, and quietly ahead of that.
+   Until an answer is here a plain sentence takes its place; where there is none, the sentence says why. */
+import { HttpError, api } from "../api";
+import * as make from "./answers";
+import { LEAD, R, lap } from "./engine";
+import type { Race } from "./race";
+
+/** A sentence from the server's own words. */
+const said = (words: string) => words.charAt(0).toUpperCase() + words.slice(1).replace(/\.?$/, ".");
+/** A sentence to wait with, the request, and what to put on the race. get says why there is nothing to show, "" if there is:
+    before the first race of a season the lists are empty, and a note tells why. */
+const part = <T>(
+  wait: string,
+  get: (signal: AbortSignal) => Promise<T>,
+  put: (answer: T, r: Race) => Partial<make.Answers>,
+) => ({
+  wait,
+  get: async (signal: AbortSignal) => {
+    const answer = await get(signal);
+    if (signal.aborted) return "";
+    const has = put(answer, R),
+      { notes } = answer as { notes?: string[] };
+    Object.assign(R, has);
+    return Object.values(has).some(v => Array.isArray(v) && v.length) || !notes?.length ? "" : said(notes[0]);
+  },
+});
+/** A race counts in its season's numbers; a practice or qualifying shows the season as it stood. */
+const counted = () => (R.race ? "after" : "before");
+const sprint = () => /^sprint/i.test(R.session);
+const stop = (signal: AbortSignal) => {
+  const l = lap() - 1; // the laps that are done
+  return api.pitWindows(R.id, R.t0 + LEAD[l] + 0.5, signal).then(a => make.windows(a, l));
+};
+
+const PARTS = {
+  standings: part("Adding up the season.", s => api.standings(R.id, counted(), s), make.standings),
+  crews: part("Reading every pit stop of the season.", s => api.pitCrews(R.id, counted(), s), make.crews),
+  mates: part("Comparing the teammates.", s => api.teammates(R.id, counted(), s), make.mates),
+  starts: part("Looking through every start.", s => api.starts(R.id, counted(), s), make.starts),
+  quali: part("Looking through qualifying.", s => api.qualifying(R.id, "before", sprint() ? "SQ" : "Q", s), make.qualifying),
+  review: part("Going through the race.", s => api.raceReview(R.id, counted(), s), make.review),
+  title: part("Simulating the rest of the season.", s => api.title(R.id, "before", s), make.title),
+  sets: part("Counting the tyre sets.", s => api.tyreSets(R.id, s), make.tyreSets),
+  insight: part("Measuring how the tyres wear.", s => api.insight(R.id, s), make.insight),
+  prediction: part("Making the forecast.", s => api.prediction(R.id, sprint() ? "sprint" : "race", s), make.prediction),
+  win: part("Working out what a stop costs.", stop, (a, r) => ({ win: [...r.win, a].sort((x, y) => x.lap - y.lap) })),
+};
+export type Part = keyof typeof PARTS;
+/** Fetched before anybody looks. The models wait until they are wanted: they take the computer seconds of work. */
+const AHEAD: Part[] = ["quali", "sets", "standings", "title", "crews", "mates", "starts", "review"];
+
+let state: Partial<Record<Part, string>> = {}; // "" it is here, a sentence it is not, nothing: nobody asked
+let here = new AbortController(); // ends with the session
+let came = () => {};
+/** What to do when an answer is in, or when it is clear that there is none. */
+export const onAnswer = (f: () => void) => (came = f);
+
+async function send(p: Part) {
+  const { signal } = here;
+  state[p] = PARTS[p].wait;
+  let why = "";
+  try {
+    why = await PARTS[p].get(signal);
+  } catch (e) {
+    if (e instanceof HttpError && e.status < 500) why = said(e.message);
+    else {
+      why = "That did not work. Trying again.";
+      setTimeout(() => {
+        if (signal.aborted) return;
+        delete state[p];
+        came();
+      }, 5000);
+    }
+  }
+  if (signal.aborted) return; // another session is on screen by now
+  state[p] = why;
+  came();
+}
+
+/** "" when the answer is here, else what to show in its place. The first to look sends for it. */
+export function lacks(p: Part): string {
+  const l = lap();
+  if (p == "win" && state.win == "" && !R.win.some(q => q.lap == l - 1)) delete state.win; // every lap has its own
+  if (state[p] == null) void send(p);
+  return p == "win" && R.win.some(q => q.lap < l) ? "" : (state[p] ?? ""); // an earlier lap's will do for the moment
+}
+
+/** Another session is on screen: nothing that was asked for the last one arrives any more. */
+export function fresh(again: boolean) {
+  if (again) return;
+  here.abort();
+  here = new AbortController();
+  state = {};
+  const { signal } = here;
+  setTimeout(async () => {
+    for (const p of AHEAD) if (!signal.aborted && state[p] == null) await send(p);
+  }, 1500); // the picture first
+}

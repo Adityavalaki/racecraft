@@ -1,6 +1,6 @@
 /* Who is where, at any second, worked out from the real lap times; and what the app is showing now: the second, the two drivers,
    the choices of every screen. The names in capitals are the session on screen and change with it, everywhere at once. */
-import type { Cost, Win } from "./answers";
+import { NOTHING, type Answers, type Cost, type Win } from "./answers";
 import type { Driver, Race, Tel } from "./race";
 
 /** R the session, D its cars, BY the same by their three letters, N its laps */
@@ -33,9 +33,11 @@ export const V: Record<string, number[]> = {};
 
 export const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 
-/** Puts a session on screen. The same one again (a live race that grew, answers that came in) keeps the second. */
+/** Puts a session on screen. The same one again (a live race that grew) keeps the second, and the answers that are in.
+    Says whether it is the same. */
 export function take(r: Race) {
   const again = R?.id == r.id;
+  if (again) for (const k of Object.keys(NOTHING) as (keyof Answers)[]) Object.assign(r, { [k]: R[k] });
   R = r;
   D = r.drv;
   N = r.laps;
@@ -48,6 +50,7 @@ export function take(r: Race) {
   if (!BY[S.riv] || S.riv == S.sel) S.riv = (front.find(d => d.c != S.sel) ?? D[0])?.c ?? "";
   S.t = again ? clamp(S.t, 0, TE) : 0;
   rank();
+  return again;
 }
 
 /** Where v falls in a rising list, with the share of the step it is in: 2.5 is halfway from entry 2 to entry 3. */
@@ -99,6 +102,9 @@ export const vs = () => O[pos(S.riv)];
 /** The lap the leader is on. */
 export const lap = () => clamp(Math.floor(O[0].p) + 1, 1, N);
 export const doneLap = (o: Place) => Math.min(o.d.last, Math.max(0, Math.floor(o.p + 1e-6)));
+/** The tyre a car is on, and the laps on it. */
+export const tyre = (o: Place) => o.d.tyre[Math.min(doneLap(o), o.d.tyre.length - 1)] || "?";
+export const age = (o: Place) => o.d.age[Math.min(doneLap(o), o.d.age.length - 1)] ?? null;
 /** It has taken the flag. */
 export const flagged = (d: Driver) => d.run && !d.out && S.t >= d.T[d.last];
 
@@ -112,10 +118,12 @@ export const stints = (d: Driver) => {
   });
   return o;
 };
+/** The telemetry there is for the lap a car is on. */
+export const laptel = (d: Driver): Tel | null => d.tel; // shortcut: its fastest lap stands for every lap until real.ts has the lap itself
 const STILL = { v: 0, th: 0, br: 0, g: 0 };
 /** Speed, throttle, brake and gear at a second; null for a car without telemetry. */
 export const tel = (d: Driver, t: number): Pick<{ [k in keyof Tel]: number }, "v" | "th" | "br" | "g"> | null => {
-  const T = d.tel;
+  const T = laptel(d);
   if (!T) return null;
   if (t <= 0 || t >= d.T[d.last]) return STILL;
   const p = prog(d, t),
@@ -128,13 +136,13 @@ export const tel = (d: Driver, t: number): Pick<{ [k in keyof Tel]: number }, "v
     g: z < 1 ? Math.max(1, Math.ceil(T.g[i] * z)) : T.g[i],
   };
 };
-/** The best sectors after so many laps, of everybody and of each driver. */
-export const bests = (l: number) => {
+/** The best sectors so far, of everybody and of each driver. Only laps that are done count. */
+export const bests = () => {
   const b = [9e9, 9e9, 9e9],
     p: Record<string, number[]> = {};
   for (const d of D) {
     const own = (p[d.c] = [9e9, 9e9, 9e9]);
-    for (let i = 0; i < Math.min(l, d.s.length); i++)
+    for (let i = 0; i < d.s.length && d.T[i + 1] <= S.t; i++)
       d.s[i].forEach((x, k) => {
         if (x) {
           b[k] = Math.min(b[k], x);
@@ -151,10 +159,9 @@ export const rejoin = (c: string, loss: number) => {
     before = rest.filter(q => q.gap < g);
   return { p: before.length + 1, ah: before.at(-1), be: rest.find(q => q.gap >= g), g };
 };
-const NOWHERE: Win = { lap: 0, cars: {} };
 /** What a stop costs, as worked out on the latest lap there is an answer for. */
 export const win = () => {
-  let w = R.win[0] ?? NOWHERE;
+  let w: Win = { lap: 0, cars: {} };
   for (const q of R.win) if (q.lap <= lap() - 1) w = q;
   return w;
 };
