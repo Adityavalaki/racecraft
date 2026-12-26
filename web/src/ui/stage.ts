@@ -21,7 +21,6 @@ import {
   me,
   nth,
   plural,
-  prog,
   spd,
   tel,
   tyre,
@@ -116,8 +115,7 @@ const clear = (x: number, y: number) => {
 };
 
 /* ---------- the race moves the cars */
-const metre = (d: Driver, t: number) => (((prog(d, t) % 1) + 1) % 1) * track.LEN, // since the start line
-  yours = (d: Driver) => d.c == S.sel || d.c == S.riv,
+const yours = (d: Driver) => d.c == S.sel || d.c == S.riv,
   wasAt = new Float32Array(FO.MAX * 2);
 /** names on the map: yours first, and nobody's over another one */
 function mapNames() {
@@ -156,15 +154,15 @@ export function live(dt: number) {
   L.on = S.on && !P.scrub && !document.hidden;
   L.track = V.replay[0];
   if (f == "track") {
-    L.s0 = metre(d, S.t);
     L.wake = (tel(d, S.t)?.v ?? 0) * 0.9;
+    L.stir = true; // the clock runs, or another second or a recorded place has come in
     const up = 0.045 + FO.PILE();
     for (const q of O) {
       const { i } = q.d,
         on = q.d.run && !q.out,
-        s = metre(q.d, S.t),
-        p = track.map(s),
+        { s, p } = track.car(q.d),
         a: Place | undefined = O[q.i - 1];
+      if (q.d == d) L.s0 = s;
       L.cars.set([p[0], p[1] + up, p[2], track.dir(s)], i * 4);
       L.size[i] = !on ? 0 : q.d.c == S.sel ? 0.039 : q.d.c == S.riv || q.d.c == P.hov ? 0.034 : 0.027;
       L.fight[i] = +(!!V.replay[2] && on && S.t < TE && a?.gap != null && q.gap != null && !q.lap && q.gap - a.gap < 1);

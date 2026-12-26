@@ -118,23 +118,23 @@ export const stints = (d: Driver) => {
   });
   return o;
 };
-/** The telemetry there is for the lap a car is on. */
-export const laptel = (d: Driver): Tel | null => d.tel; // shortcut: its fastest lap stands for every lap until real.ts has the lap itself
-const STILL = { v: 0, th: 0, br: 0, g: 0 };
-/** Speed, throttle, brake and gear at a second; null for a car without telemetry. */
-export const tel = (d: Driver, t: number): Pick<{ [k in keyof Tel]: number }, "v" | "th" | "br" | "g"> | null => {
+/** The lap a car is on at a second, from 0. */
+export const onLap = (d: Driver, t: number) => clamp(Math.floor(find(d.T, t)), 0, Math.max(0, d.last - 1));
+/** The telemetry of the lap a car is on now. Until it is here the car's fastest lap stands in; null: there is none. */
+export const laptel = (d: Driver): Tel | null => {
+  const own = d.own[onLap(d, S.t) + 1];
+  return own === undefined ? d.tel : own;
+};
+/** Speed, throttle, brake and gear at a second, and s, the share of the lap where that is; null: no telemetry. */
+export const tel = (d: Driver, t: number): Record<"v" | "th" | "br" | "g" | "s", number> | null => {
   const T = laptel(d);
   if (!T) return null;
-  if (t <= 0 || t >= d.T[d.last]) return STILL;
-  const p = prog(d, t),
-    i = ((((p % 1) + 1) % 1) * (T.v.length - 1)) | 0,
-    z = t < 11 ? 1 - (1 - t / 11) ** 2 : 1; // shortcut: a standing start is a plain ramp until the lap's own telemetry is in
-  return {
-    v: T.v[i] * z,
-    th: t < 6 ? 100 : T.th[i],
-    br: t < 6 ? 0 : T.br[i],
-    g: z < 1 ? Math.max(1, Math.ceil(T.g[i] * z)) : T.g[i],
-  };
+  const n = T.v.length - 1,
+    s = T.from == null ? (((prog(d, t) % 1) + 1) % 1) * n : clamp(find(T.t, t - T.from), 0, n),
+    i = Math.min(n, s | 0);
+  if (t <= 0 || t >= d.T[d.last]) return { v: 0, th: 0, br: 0, g: 0, s: s / n };
+  const stands = T.from != null && T.t[i + 1] - T.t[i] > 1; // five metres took over a second
+  return { v: stands ? 0 : T.v[i], th: T.th[i], br: T.br[i], g: T.g[i], s: s / n };
 };
 /** The best sectors so far, of everybody and of each driver. Only laps that are done count. */
 export const bests = () => {

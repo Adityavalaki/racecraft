@@ -8,6 +8,8 @@ type Lost<T> = T | null; // null: the feed lost it
 export interface Tel {
   lap: number;
   time: number;
+  /** when it began. Only a lap fetched for itself has this: its t can be read by the clock */
+  from?: number;
   t: number[];
   v: number[];
   th: number[];
@@ -44,7 +46,10 @@ export interface Driver {
   /** laps that ended in the pits, and laps whose time was taken away */
   pit: number[];
   del: number[];
+  /** its fastest lap, at even steps round the circuit; null: the feed has nothing from this car */
   tel: Tel | null;
+  /** laps as they were driven, by number, once real.ts has them; null: the feed broke that one */
+  own: (Tel | null)[];
   /** when each lap ended. T[0] is the start, last the number of laps */
   T: number[];
   last: number;
@@ -211,6 +216,7 @@ export function build(a: Replay): Race {
         br: d.trace.brake,
         g: d.trace.gear,
       },
+      own: [],
       T,
       last: n,
       q: d.trace ? share(d.trace.t) : pace,

@@ -20,7 +20,6 @@ import {
   mss,
   nth,
   plural,
-  prog,
   spd,
   stints,
   tel,
@@ -283,8 +282,8 @@ export const pedals: Screen = {
     drvDial("Against", "riv"),
   ],
   say: () => {
-    const a = laptel(BY[S.sel]),
-      b = laptel(BY[S.riv]);
+    const a = BY[S.sel].tel,
+      b = BY[S.riv].tel;
     if (S.sel == S.riv) return "Pick a second driver to compare with.";
     if (!a || !b) return "No telemetry for this pair.";
     const d = a.time - b.time;
@@ -293,8 +292,8 @@ export const pedals: Screen = {
   r: (w, h, v) => {
     const A = BY[S.sel],
       Z = BY[S.riv],
-      ta = laptel(A),
-      tz = laptel(Z);
+      ta = A.tel,
+      tz = Z.tel;
     if (!ta || !tz) return "";
     const c = v[0] ? R.cor[v[0] - 1][3] : 0,
       a = v[0] ? Math.max(0, c - v[1] * 0.55) : 0,
@@ -525,7 +524,7 @@ export const driver: Screen = {
     const m = $("#dm"),
       rest = $("#dd");
     if (m && rest && T) {
-      const x = (((prog(d, t) % 1) + 1) % 1) * DW.w;
+      const x = T.s * DW.w;
       m.setAttribute("cx", x.toFixed(1));
       m.setAttribute("cy", DW.y(T.v).toFixed(1));
       rest.setAttribute("x", x.toFixed(1));

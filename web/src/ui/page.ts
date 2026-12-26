@@ -3,6 +3,7 @@
 import * as FO from "../draw/forms";
 import * as world from "../draw/world";
 import { BY, D, N, O, R, S, TE, V, clamp, clock, doneLap, lap, rank } from "../race/engine";
+import * as real from "../race/real";
 import { GROUPS, SCR } from "../views";
 import { $, $$, dress } from "../views/parts";
 import { bar, dock, icon, play, runEvents, runSeason, seasonOn, until } from "./dock";
@@ -322,6 +323,7 @@ export const wake = () => {
   again();
 };
 document.addEventListener("visibilitychange", wake);
+real.onNews(wake);
 function loop(n: number) {
   raf = 0;
   const raw = last ? (n - last) / 1000 : 1 / 60;
@@ -354,11 +356,16 @@ function loop(n: number) {
     }
     figureLive();
   }
+  if (!P.scrub && real.look(four || world.next() == "track" || (!world.ok && S.cur == "replay"))) {
+    world.line(BY[S.sel]);
+    slow();
+    figure();
+  }
   if (four) mapLive();
   live(dt);
   busy = world.frame(raw, n);
   tags();
-  if (busy || (S.on && !P.shelf && !weekends()) || seasonOn() || P.scrub || spoken()) again();
+  if (busy || (S.on && !P.shelf && !weekends()) || seasonOn() || P.scrub || spoken() || real.trust() < 1) again();
 }
 
 /* ---------- the window has another size, or the letters have arrived */

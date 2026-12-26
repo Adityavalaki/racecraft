@@ -16,6 +16,7 @@ import * as world from "../draw/world";
 import * as ask from "../race/ask";
 import { BY, R, S, TE, take } from "../race/engine";
 import { build, type Race } from "../race/race";
+import * as real from "../race/real";
 import * as views from "../views";
 import { $ } from "../views/parts";
 import * as dock from "./dock";
@@ -72,6 +73,7 @@ function sign() {
 function put(r: Race) {
   const again = take(r);
   ask.fresh(again); // from here on a screen may ask for its answers
+  real.fresh(again);
   views.fresh(again);
   if (!again) {
     track.fresh(R);

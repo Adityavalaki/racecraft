@@ -2,6 +2,7 @@
    the map, race control's news, the timing board. No figure holds a colour of its own: teams (d.pc), tyres (TY) and good or bad
    (CP) come from draw/paint.ts, fitted to the panel; d.gc and TG are the same for the open ground. */
 import { GLOW, type Paint } from "../draw/paint";
+import * as track from "../draw/track";
 import type { Part } from "../race/ask";
 import {
   BY,
@@ -281,10 +282,11 @@ export function drawMap(c: HTMLCanvasElement, t: number, paint: number) {
   g.setTransform(r, 0, 0, r, 0, 0);
   g.clearRect(0, 0, w, h);
   g.translate(0, top);
-  const { X, Y } = mapView(w, h - top - (slim ? 26 : 0), low ? 24 : slim ? 30 : 40),
+  const { X, Y } = mapView(w, h - top - (slim ? 26 : 0), low || slim ? 32 : 40),
     PTS = X.length,
     d = BY[S.sel],
     T = laptel(d),
+    far = (d: Driver) => track.car(d).s / track.LEN,
     at = (p: number): [number, number] => {
       const u = (((p % 1) + 1) % 1) * PTS,
         i = u | 0,
@@ -350,21 +352,22 @@ export function drawMap(c: HTMLCanvasElement, t: number, paint: number) {
   g.fillRect(-2, -13, 4, 26);
   g.restore();
   g.strokeStyle = ink;
+  const o = far(d) - prog(d, t); // from the reckoned place to the recorded one
   for (let k = 0; k < 25; k++) {
     const p = prog(d, t - (k + 1) * 0.16);
     if (p < 0 && t > 3) break;
     g.globalAlpha = (1 - k / 26) * 0.85;
     g.lineWidth = 6 * (1 - k / 30);
     g.beginPath();
-    g.moveTo(...at(prog(d, t - k * 0.16)));
-    g.lineTo(...at(p));
+    g.moveTo(...at(prog(d, t - k * 0.16) + o));
+    g.lineTo(...at(p + o));
     g.stroke();
   }
   g.globalAlpha = 1;
   const last = (o: Place) => (o.d.c == S.sel ? 2 : o.d.c == S.riv ? 1 : 0); // yours on top
   for (const o of [...O].reverse().sort((a, b) => last(a) - last(b))) {
     if (o.out) continue;
-    const p = at(prog(o.d, t)),
+    const p = at(far(o.d)),
       f = o.d.c == S.sel,
       e = o.d.c == S.riv,
       rr = f ? 14 : e ? 12 : 9.5;
@@ -564,7 +567,7 @@ export const telLive = (t: number) => {
     if (!m || !n) return;
     m.style.display = T ? "" : "none";
     if (T) {
-      m.setAttribute("cx", ((((prog(d, t) % 1) + 1) % 1) * WL.w).toFixed(1));
+      m.setAttribute("cx", (T.s * WL.w).toFixed(1));
       m.setAttribute("cy", WL.Y(T.v).toFixed(1));
     }
     n.textContent = T ? String(spd(T.v)) : "–";

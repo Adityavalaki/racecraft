@@ -16,7 +16,6 @@ import {
   doneLap,
   flagged,
   lap,
-  laptel,
   mss,
   nth,
   plan,
@@ -335,9 +334,9 @@ const QXX = (v: number) => left() + (Math.min(0.92, v) / 0.92) * (ENDX() - left(
     const m = MATE[d.i];
     return mix3(m.s > 0 ? own(d) : mix3(own(d), PAL.k, 0.55), PAL.g, hi ? 0 : 0.35);
   },
-  /** speed at s metres of the lap; 0 without telemetry */
+  /** speed at s metres of its fastest lap; 0 without telemetry */
   vAt = (d: Driver, s: number) => {
-    const v = laptel(d)?.v;
+    const v = d.tel?.v;
     if (!v) return 0;
     const f = clamp(s / SHAPES.LEN) * (v.length - 1),
       i = Math.min(v.length - 2, f | 0);

@@ -1,7 +1,14 @@
 /* The circuit on the stage: how large it is, which side you see, and that the road is where the line is. */
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { S, take } from "../race/engine";
+import { build } from "../race/race";
+import { car, replay } from "../testing/replay";
 import { CAR } from "./car";
 import * as track from "./track";
+
+/** Where the feed had the car. */
+let seen: { x: number; y: number } | undefined;
+vi.mock("../race/real", () => ({ where: () => seen, trust: () => 1 }));
 
 /** A lap as the server sends it, in tenths of a metre: about 5 km, long and thin, with a hill, starting on one of the long sides. */
 const lap = (turn = 0) => {
@@ -39,6 +46,30 @@ describe("the circuit", () => {
       expect(Math.hypot(b[0] - a[0], b[2] - a[2])).toBeGreaterThan(18);
       expect(Math.hypot(b[0] - a[0], b[2] - a[2])).toBeLessThan(21);
     }
+  });
+
+  it("puts a car where it was recorded, beside the road too, and on the road where nothing was", () => {
+    const L = lap(0.7),
+      r = build(replay([car("AAA", 1, 100, 3)], { track: { ...L, length_m: null, rotation_deg: 0 } })),
+      d = r.drv[0];
+    take(r);
+    track.fresh(r);
+    S.t = 150; // halfway round, by its lap times
+    seen = undefined;
+    const reckoned = track.car(d);
+    expect(reckoned.p).toEqual(track.map(reckoned.s));
+    for (const i of [310, 20]) { // a little further, and somewhere else entirely
+      seen = { x: L.x[i], y: L.y[i] };
+      const { s, p } = track.car(d);
+      expect(Math.hypot(p[0] - track.map(s)[0], p[2] - track.map(s)[2]) / track.KM).toBeLessThan(2);
+      expect(Math.abs(p[1] - track.map(s)[1])).toBeLessThan(1e-9);
+      const out = Math.hypot(L.x[i], L.y[i]) / 300; // thirty metres outside: the pit lane
+      seen = { x: L.x[i] + L.x[i] / out, y: L.y[i] + L.y[i] / out };
+      const q = track.car(d);
+      expect(Math.abs(q.s - s)).toBeLessThan(40);
+      expect(Math.hypot(q.p[0] - p[0], q.p[2] - p[2]) / track.KM).toBeCloseTo(30, 0);
+    }
+    seen = undefined;
   });
 
   it("carries a lap's speed and pedals, and stays plain without one", () => {

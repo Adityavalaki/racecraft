@@ -1,7 +1,8 @@
 /* The circuit on the stage: one even, smooth, closed line, turned and sized so that every circuit fills the stage the same way; the
    road that lies on it, as a body and as thousands of evenly spaced dots; and where on the stage any metre of a lap is. */
-import { clamp } from "../race/engine";
-import type { Race, Tel } from "../race/race";
+import { S, clamp, prog } from "../race/engine";
+import type { Driver, Race, Tel } from "../race/race";
+import { trust, where } from "../race/real";
 
 type Point = [x: number, height: number, z: number];
 
@@ -15,7 +16,8 @@ export let KM = 1 / 205;
 export let TOP = 0;
 export let BOX: [number, number] = [1, 1];
 let C: Point[] = []; // metres from the middle of the circuit
-let turn = [1, 0];
+let turn = [1, 0],
+  mid = [0, 0]; // the middle, once turned
 
 /** The stage looks at a circuit from this side (yaw, in radians). */
 export const YAW = 1.32;
@@ -61,9 +63,10 @@ export function fresh(r: Pick<Race, "x" | "y" | "z">) {
   KM = km;
   turn = [Math.cos(a), Math.sin(a)];
   const P = raw.map((p): Point => [p[0] * turn[0] - p[2] * turn[1], p[1], p[0] * turn[1] + p[2] * turn[0]]);
-  BOX = [0, 2].map(k => {
+  BOX = [0, 2].map((k, i) => {
     const [lo, hi] = span(P.map(p => p[k]));
-    P.forEach(p => (p[k] -= (lo + hi) / 2));
+    mid[i] = (lo + hi) / 2;
+    P.forEach(p => (p[k] -= mid[i]));
     return ((hi - lo) / 2) * KM;
   }) as [number, number];
   TOP = (Math.max(...r.z) / 10) * KM * HILL;
@@ -102,7 +105,44 @@ export const map = (s: number): Point => {
   const p = at(s);
   return [p[0] * KM, p[1] * KM * HILL, p[2] * KM];
 };
-/** The line for the shaders, with a fast lap on it. First row: x, height, z in metres, speed 0..1. Second row: throttle, brake,
+/** The point of the line that is nearest to a place, among n points from the first on, and how many metres away it is. */
+function near(x: number, z: number, first: number, n: number) {
+  let j = 0,
+    best = Infinity;
+  for (let k = first; k < first + n; k++) {
+    const c = C[(k + CN) % CN],
+      q = (c[0] - x) ** 2 + (c[2] - z) ** 2;
+    if (q < best) {
+      best = q;
+      j = (k + CN) % CN;
+    }
+  }
+  return [j, Math.sqrt(best)];
+}
+/** Where a car is at this moment: s metres after the start line, and p on the stage. The recorded place counts, so a car in the pit
+    lane is beside the road; where there is none it is reckoned from the lap times, and then it is on the road. */
+export function car(d: Driver): { s: number; p: Point } {
+  const s = (((prog(d, S.t) % 1) + 1) % 1) * LEN,
+    r = where(d);
+  if (!r) return { s, p: map(s) };
+  const a = r.x / 10,
+    b = -r.y / 10,
+    x = a * turn[0] - b * turn[1] - mid[0],
+    z = a * turn[1] + b * turn[0] - mid[1];
+  // roads run side by side and cross, so it is looked for around the reckoned place first
+  let [j, far] = near(x, z, Math.round((s / LEN - 0.12) * CN), Math.round(CN * 0.24));
+  if (far > 40) [j] = near(x, z, 0, CN);
+  const u = C[(j + CN - 1) % CN],
+    v = C[(j + 1) % CN],
+    w = [v[0] - u[0], v[2] - u[2]],
+    q = ((j - 1 + 2 * (((x - u[0]) * w[0] + (z - u[2]) * w[1]) / (w[0] ** 2 + w[1] ** 2 || 1))) / CN) * LEN,
+    k = trust(),
+    on = s + ((((q - s) % LEN) + 1.5 * LEN) % LEN - LEN / 2) * k, // the short way round
+    p = map(s),
+    h = map(on)[1];
+  return { s: (on + LEN) % LEN, p: [p[0] + (x * KM - p[0]) * k, h, p[2] + (z * KM - p[2]) * k] };
+}
+/** The line for the shaders, with a lap on it. First row: x, height, z in metres, speed 0..1. Second row: throttle, brake,
     height 0..1. Without a lap the speed and the throttle are -1, and the road stays plain. */
 export function line(t: Tel | null) {
   const o = new Float32Array(CN * 8),
