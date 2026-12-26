@@ -134,3 +134,15 @@ def test_recent_is_the_last_half_minute_by_time():
     car = _car()
     revs = Channel(t=car.t, values={**car.values, "rpm": np.full(len(car.t), 11000.0)})
     assert telemetry.recent(_data({1: revs}, [(1, 1, 1000.0, 1060.0)]), 1, t=1024.0)["rpm"][-1] == pytest.approx(11000.0)
+
+
+def test_a_lap_without_any_speed_is_no_lap_and_is_passed_over():
+    """2023 Jeddah qualifying: a car's timed lap with every speed at 0 broke the request with an empty array."""
+    parked = _car(start=1060.0)
+    parked.values["speed"] = np.zeros_like(parked.t)
+    both = Channel(t=np.concatenate([(first := _car()).t, parked.t]),
+                   values={k: np.concatenate([first.values[k], parked.values[k]]) for k in first.values})
+    data = _data({1: both}, [(1, 1, 1000.0, 1060.0), (1, 2, 1060.0, 1120.0)])
+    with pytest.raises(telemetry.NoLap):
+        telemetry.lap(data, 1, 2)
+    assert telemetry.lap(data, 1)["lap"] == 1

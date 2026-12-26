@@ -55,19 +55,19 @@ def _lap_row(data, driver: int, lap: int | None, t: float | None, or_earlier: bo
     if done.empty:
         raise NoLap(f"car {driver} has not completed a lap yet")
     for _, row in done.sort_values("lap_end_t", ascending=False).iterrows():
-        if _usable(data, driver, row):
+        if usable(data, driver, row):
             return row
     raise NoLap(f"car {driver} has no completed lap with usable telemetry yet")
 
 
-def _usable(data, driver: int, row: pd.Series) -> bool:
+def usable(data, driver: int, row: pd.Series) -> bool:
     """Whether a lap's pedals and position are there for most of it."""
     start, end = float(row["lap_start_t"]), float(row["lap_end_t"])
     car = data.car.get(driver)
     if car is None or len(car.t) == 0:
         return False
     inside = (car.t >= start) & (car.t <= end)
-    if inside.sum() < 20:
+    if inside.sum() < 20 or not (car.values["speed"][inside] > 0).any():    # a lap the feed says was driven at 0 km/h
         return False
     if np.isfinite(car.values["throttle"][inside].astype(float)).mean() < USABLE_SHARE:
         return False
@@ -102,6 +102,8 @@ def lap(data, driver: int, lap_number: int | None = None, t: float | None = None
     ms = speed / 3.6
     distance = np.cumsum(np.concatenate([[ms[0] * (times[0] - start)], (ms[1:] + ms[:-1]) / 2 * np.diff(times)]))
     total = float(distance[-1] + ms[-1] * max(0.0, end - times[-1]))
+    if not total >= STEP_M:
+        raise NoLap(f"no speed on lap {int(row['lap_number'])} for car {driver}")
     grid = np.arange(0.0, total, STEP_M)
     # Time is pinned at both lines: the first and last samples fall a little
     # inside the lap, and clamping to them would end every lap a few tenths
