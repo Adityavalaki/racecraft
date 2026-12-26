@@ -1,0 +1,247 @@
+/* One session the way every picture reads it: the server's whole-session answer (api/replay_view.py) under short names, with
+   what follows from it. Times are seconds from the start of the race, or of the session where nobody races. */
+import type { Replay } from "../api";
+import { NOTHING, type Answers } from "./answers";
+
+type Lost<T> = T | null; // null: the feed lost it
+/** One fast lap of a car at even steps of distance, from line to line: seconds, km/h, throttle in percent, brake 1 or 0, gear. */
+export interface Tel {
+  lap: number;
+  time: number;
+  t: number[];
+  v: number[];
+  th: number[];
+  br: number[];
+  g: number[];
+}
+export interface Driver {
+  /** place in the list of cars, which is also the car's number in the shaders */
+  i: number;
+  /** three letters, race number, full name, surname */
+  c: string;
+  n: number;
+  name: string;
+  sn: string;
+  team: string;
+  /** the team's own colour, #rrggbb in small letters. two: the second car of its team, with a yellow helmet */
+  hex: string;
+  two: boolean;
+  /** 1 is pole position. A start from the pit lane comes after the last slot */
+  grid: number;
+  /** place in the result. In a session nobody wins, the place of the best lap */
+  fin: number;
+  /** "Finished", "Lapped", "Retired", "Did not start", … as the result has it */
+  st: string;
+  /** it took part; out: it stopped before the flag */
+  run: boolean;
+  out: boolean;
+  /** one entry for each lap from the first: lap time, sectors, place, laps on the tyre. tyre has a letter for each lap */
+  lt: Lost<number>[];
+  s: Lost<number>[][];
+  pos: Lost<number>[];
+  age: Lost<number>[];
+  tyre: string;
+  /** laps that ended in the pits, and laps whose time was taken away */
+  pit: number[];
+  del: number[];
+  tel: Tel | null;
+  /** when each lap ended. T[0] is the start, last the number of laps */
+  T: number[];
+  last: number;
+  /** the pace inside a lap: which share of its time has passed, at even steps of distance */
+  q: number[];
+  /** the team's colour fitted to a panel and to the open ground, from the paint that is on */
+  pc: string;
+  gc: string;
+}
+export type Message = [
+  t: number,
+  lap: Lost<number>,
+  kind: string,
+  reason: Lost<string>,
+  codes: string[],
+  flag: Lost<string>,
+  text: string,
+];
+export interface Race extends Answers {
+  id: string;
+  year: Lost<number>;
+  round: Lost<number>;
+  /** "São Paulo Grand Prix", "São Paulo", "Race", "2026-11-08 17:00:00" */
+  event: string;
+  place: string;
+  session: string;
+  date: Lost<string>;
+  /** Somebody wins it, by laps and gaps. Practice and qualifying go by the best lap instead */
+  race: boolean;
+  live: boolean;
+  /** add this for the session time that the server's other answers want */
+  t0: number;
+  /** the last second there is */
+  end: number;
+  /** real positions of the cars can be had */
+  positions: boolean;
+  sources: string[];
+  laps: number;
+  drv: Driver[];
+  /** the road at even steps, closed: x and y in tenths of a metre, z above its lowest point. len is the lap in metres, rot the
+      turn of the official map */
+  x: number[];
+  y: number[];
+  z: number[];
+  len: number;
+  rot: number;
+  /** near: the closest point of the road above */
+  cor: [name: string, x: number, y: number, metres: number, near: number][];
+  msg: Message[];
+  /** [second, air, track, humidity, wind in m/s, 1 is rain] */
+  wx: number[][];
+  /** yellow: sectors. neutral: nobody could race. grip: 1 is low. over: overtake mode, 1 is on; empty where there is none */
+  flags: [from: number, to: number, lap: Lost<number>, sectors: number[]][];
+  neutral: [from: number, to: number, kind: "sc" | "vsc" | "red"][];
+  grip: [t: number, low: number][];
+  over: [t: number, on: number][];
+  /** when the leader ended each lap, and the flag */
+  LEAD: number[];
+  TE: number;
+}
+
+const GREY = "#8a8f98"; // a car whose team the feed did not name
+const middle = (a: number[]) => [...a].sort((x, y) => x - y)[a.length >> 1];
+/** Everybody has one word, but "Nyck De Vries" is De Vries. */
+export const surname = (name: string) => name.match(/((?:de|van|von|di|da|del) )?\S+$/i)?.[0] ?? name;
+export const colour = (c: Lost<string> | undefined) =>
+  c && /^#?[0-9a-f]{6}$/i.test(c) ? "#" + c.slice(-6).toLowerCase() : GREY;
+
+/** Every car's place. Whoever has none comes after the others, in the order `by` gives. */
+function ranked<T>(all: T[], place: (d: T) => Lost<number>, by: (d: T) => number) {
+  const known = all.filter(d => place(d)), // 0 is a start from the pit lane
+    rest = all.filter(d => !place(d)).sort((a, b) => by(a) - by(b)),
+    top = Math.max(0, ...known.map(d => place(d) ?? 0));
+  return new Map([...known.map((d): [T, number] => [d, place(d) ?? 0]), ...rest.map((d, i): [T, number] => [d, top + 1 + i])]);
+}
+
+/** When each lap ended, from the start on. What the feed lost is spread evenly; a last lap without an end gets a usual one. */
+function ends(from: number, start: Lost<number>[], end: Lost<number>[], usual: number) {
+  const known = end.map((v, i) => v ?? start[i + 1] ?? null),
+    T = [from];
+  known.forEach((v, i) => {
+    if (v == null) {
+      const j = known.findIndex((q, k) => k > i && q != null);
+      v = j < 0 ? T[i] + usual : T[i] + ((known[j] ?? 0) - T[i]) / (j - i + 1);
+    }
+    T.push(Math.max(T[i] + 0.1, v)); // time only runs forward, whatever the feed says
+  });
+  return T;
+}
+
+export function build(a: Replay): Race {
+  const race = /^(race|sprint)$/i.test(a.session.session_name),
+    live = a.session_key == "live",
+    done = Math.max(1, ...a.drivers.map(d => d.end.findLastIndex(v => v != null) + 1)),
+    laps = live ? Math.max(done, a.laps) : done, // more can have been planned than was driven
+    usual = middle(a.drivers.flatMap(d => d.time.filter(v => v != null))) ?? 90,
+    share = (t: number[]) => t.map(v => v / t[t.length - 1]),
+    first = a.drivers.find(d => d.trace)?.trace,
+    pace = first ? share(first.t) : [0, 1], // for a car without telemetry of its own
+    low = Math.min(...a.track.z),
+    seen = new Set<string>();
+  const cars = a.drivers.map(d => {
+    const run = race ? d.end.some(v => v != null) : d.end.length > 0;
+    return {
+      d,
+      run,
+      T: ends(race ? 0 : (d.start[0] ?? 0), d.start, run ? d.end.slice(0, laps) : [], usual), // no lap for a car that never left
+      best: Math.min(9e9, ...d.time.filter((v, i) => v != null && !d.deleted.includes(i + 1)).map(Number)),
+    };
+  });
+  const grid = ranked(cars, q => q.d.grid, q => q.d.place[0] ?? 99),
+    fin = ranked(cars, q => (race ? q.d.position : null), q => (!race ? q.best : q.run ? q.T[q.T.length - 1] - q.T.length * 1e6 : 0)); // more laps, sooner
+  const drv = cars.map((q, i): Driver => {
+    const { d, T } = q,
+      n = T.length - 1,
+      hex = colour(d.color),
+      two = seen.has(d.team);
+    if (d.team) seen.add(d.team);
+    return {
+      i,
+      c: d.code,
+      n: d.number,
+      name: d.name,
+      sn: surname(d.name),
+      team: d.team,
+      hex,
+      two,
+      grid: grid.get(q) ?? 0,
+      fin: fin.get(q) ?? 0,
+      st: d.status,
+      run: q.run,
+      out: false,
+      lt: d.time.slice(0, n),
+      s: d.sectors.slice(0, n),
+      pos: d.place.slice(0, n),
+      age: d.age.slice(0, n),
+      tyre: d.tyre.slice(0, n),
+      pit: d.pit.filter(l => l <= n),
+      del: d.deleted,
+      tel: d.trace && {
+        lap: d.trace.lap,
+        time: d.trace.time,
+        t: d.trace.t,
+        v: d.trace.speed,
+        th: d.trace.throttle,
+        br: d.trace.brake,
+        g: d.trace.gear,
+      },
+      T,
+      last: n,
+      q: d.trace ? share(d.trace.t) : pace,
+      pc: hex,
+      gc: hex,
+    };
+  });
+  const LEAD = Array.from({ length: laps + 1 }, (_, l) =>
+      Math.min(...drv.filter(d => d.run && d.last >= l).map(d => d.T[l])),
+    ),
+    TE = race && !live ? LEAD[laps] : a.end;
+  if (race && !live)
+    for (const d of drv) d.out = d.run && d.T[d.last] < TE - 1 && !/^(finished|lapped)$/i.test(d.st);
+  const { x, y, z } = a.track,
+    round = x.reduce((sum, v, i) => sum + Math.hypot(v - x[(i + 1) % x.length], y[i] - y[(i + 1) % x.length]), 0) / 10,
+    len = a.track.length_m ?? round;
+  return {
+    ...NOTHING,
+    id: a.session_key,
+    year: a.session.year,
+    round: a.session.round,
+    event: a.session.event_name,
+    place: a.session.location,
+    session: a.session.session_name,
+    date: a.session.date_utc,
+    race,
+    live,
+    t0: a.t0,
+    end: a.end,
+    positions: a.positions,
+    sources: a.sources,
+    laps,
+    drv,
+    x,
+    y,
+    z: z.map(v => v - low),
+    len,
+    rot: a.track.rotation_deg,
+    cor: a.corners.map(c => {
+      const away = x.map((v, i) => Math.hypot(v - c.x, y[i] - c.y));
+      return [c.name, c.x, c.y, c.at * len, away.indexOf(Math.min(...away))];
+    }),
+    msg: a.messages,
+    wx: a.weather,
+    flags: a.yellow,
+    neutral: a.neutral,
+    grip: a.grip,
+    over: a.overtake,
+    LEAD,
+    TE,
+  };
+}

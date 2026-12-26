@@ -1,0 +1,231 @@
+/* What the season and the models say about a session, under short names. Each is a request of its own, made when a picture
+   needs it (ask.ts); until it is there, its place is empty. */
+import type {
+  Insight,
+  PitCrews,
+  PitWindows,
+  Prediction,
+  QualiLaps,
+  RaceReview,
+  Standings,
+  Starts,
+  Teammates,
+  TitleOdds,
+  TyreSets,
+} from "../api";
+import { colour, type Race } from "./race";
+
+/** What stopping would cost a car: the good window, the cheapest lap, the tyre that fits next, whether it can stay out, and the
+    seconds lost against the cheapest lap for each lap from `from` on. */
+export type Cost = [
+  window: [number, number],
+  best: number,
+  next: string,
+  none: boolean,
+  from: number,
+  seconds: number[],
+];
+/** The costs as they were worked out on one lap of the race. */
+export interface Win {
+  lap: number;
+  cars: Record<string, Cost>;
+}
+export type Chance = [
+  code: string,
+  win: number,
+  podium: number,
+  points: number,
+  expected: number,
+  p10: number,
+  p50: number,
+  p90: number,
+  places: number[],
+];
+export type Stand = [
+  code: string,
+  name: string,
+  team: string,
+  colour: string,
+  points: number,
+  wins: number,
+  podiums: number,
+  byRound: number[],
+];
+export type Crew = [team: string, colour: string, typical: number, q1: number, q3: number, stops: number[]];
+export type Mates = [
+  team: string,
+  colour: string,
+  codes: string[],
+  qualiAhead: [number, number],
+  qualiGap: number | null,
+  paceAhead: [number, number],
+  paceGap: number | null,
+  resultsAhead: [number, number],
+  points: [number, number],
+  qualiGaps: (number | null)[],
+];
+export type Start = [code: string, colour: string, gained: number, usual: number, starts: number, up: number];
+export type Quali = [
+  code: string,
+  colour: string,
+  place: number | null,
+  best: number | null,
+  ideal: number | null,
+  left: number | null,
+  sectors: number[] | null,
+  sectorsLeft: number[] | null,
+];
+export type Review = [
+  code: string,
+  colour: string,
+  place: string | null,
+  made: number,
+  lost: number,
+  stops: [lap: number, places: number][],
+  pitPlaces: number,
+];
+export interface Answers {
+  win: Win[];
+  pred: Chance[];
+  stand: Stand[];
+  cons: [team: string, colour: string, points: number, wins: number][];
+  /** the rounds counted in stand and tpts, without "Grand Prix"; tpts has each team's points round by round */
+  rounds: string[];
+  tpts: Record<string, number[]>;
+  title: [code: string, chance: number, points: number][];
+  crews: Crew[];
+  mates: Mates[];
+  starts: Start[];
+  quali: Quali[];
+  review: Review[];
+  /** seconds a lap lost to wear, by laps on the tyre, for each compound */
+  deg: Record<string, number[]>;
+  pitloss: number | null;
+  /** the sets each driver had at the start: new ones, and the laps on the used ones */
+  sets: Record<string, Record<string, [fresh: number, used: number[]]>>;
+}
+export const NOTHING: Answers = {
+  win: [],
+  pred: [],
+  stand: [],
+  cons: [],
+  rounds: [],
+  tpts: {},
+  title: [],
+  crews: [],
+  mates: [],
+  starts: [],
+  quali: [],
+  review: [],
+  deg: {},
+  pitloss: null,
+  sets: {},
+};
+
+/** A team keeps the colour it has in the session on screen, also where the season gives a later one. */
+const tint = (r: Race, team: string | null, own: string | null) => r.drv.find(d => d.team == team)?.hex ?? colour(own);
+
+export const windows = (a: PitWindows): Win => ({
+  lap: a.lap,
+  cars: Object.fromEntries(
+    a.cars.flatMap(({ abbreviation, window: w }) =>
+      w?.costs?.length && abbreviation
+        ? [
+            [
+              abbreviation,
+              [w.window, w.most_likely_lap, w.next_compound, w.no_stop, w.costs[0][0], w.costs.map(c => c[1])],
+            ] as [string, Cost],
+          ]
+        : [],
+    ),
+  ),
+});
+export const prediction = (a: Prediction): Partial<Answers> => ({
+  pred: a.drivers.map(d => [d.abbreviation, d.win, d.podium, d.points, d.expected, d.p10, d.p50, d.p90, d.finish ?? []]),
+});
+export const standings = (a: Standings, r: Race): Partial<Answers> => ({
+  stand: a.drivers.map(d => [
+    d.abbreviation,
+    d.full_name ?? d.abbreviation,
+    d.team_name ?? "",
+    tint(r, d.team_name, d.team_color),
+    d.points,
+    d.wins,
+    d.podiums,
+    d.points_by_round ?? [],
+  ]),
+  cons: a.constructors.map(c => [c.team, tint(r, c.team, c.team_color), c.points, c.wins]),
+  tpts: Object.fromEntries(a.constructors.map(c => [c.team, c.points_by_round ?? []])),
+  rounds: (a.rounds ?? []).map(q => q.event_name.replace(" Grand Prix", "")),
+});
+export const title = (a: TitleOdds): Partial<Answers> => ({
+  title: a.drivers.slice(0, 6).map(d => [d.abbreviation, d.title, Math.round(d.expected_points)]),
+});
+export const crews = (a: PitCrews, r: Race): Partial<Answers> => ({
+  crews: a.teams.map(t => [t.team, tint(r, t.team, t.team_color), t.typical_s, t.q1_s, t.q3_s, t.stop_times_s ?? []]),
+});
+/** Pairs that drove together for more than five rounds; early in a season, or in a team that keeps changing, the longest there is. */
+export const mates = (a: Teammates, r: Race): Partial<Answers> => {
+  const longest = (team: string) => Math.max(...a.pairs.filter(p => p.team == team).map(p => p.rounds_together));
+  return {
+    mates: a.pairs
+      .filter(p => p.rounds_together > 5 || p.rounds_together == longest(p.team))
+      .map(p => [
+        p.team,
+        tint(r, p.team, p.team_color),
+        p.drivers.map(d => d.abbreviation),
+        p.qualifying.ahead,
+        p.qualifying.gap_s,
+        p.race_pace.faster,
+        p.race_pace.gap_s,
+        p.results.ahead,
+        p.results.points,
+        p.rounds.map(q => q.quali_gap_s),
+      ]),
+  };
+};
+export const starts = (a: Starts, r: Race): Partial<Answers> => ({
+  starts: a.drivers.both.map(d => [
+    d.abbreviation,
+    tint(r, d.team, d.team_color),
+    d.gained ?? 0,
+    d.vs_normal ?? 0,
+    d.starts,
+    d.up,
+  ]),
+});
+export const qualifying = (a: QualiLaps, r: Race): Partial<Answers> => ({
+  quali: a.drivers.map(d => [
+    d.abbreviation,
+    tint(r, d.team, d.team_color),
+    d.position,
+    d.best_s,
+    d.ideal_s,
+    d.left_s,
+    d.sectors ?? null,
+    d.sectors_left,
+  ]),
+});
+export const review = (a: RaceReview, r: Race): Partial<Answers> => ({
+  review: a.drivers.map(d => [
+    d.abbreviation,
+    tint(r, d.team, d.team_color),
+    d.position,
+    d.passes_made,
+    d.passes_lost,
+    d.stops.map(s => [s.lap, s.places]),
+    d.pit_places,
+  ]),
+});
+export const insight = (a: Insight): Partial<Answers> => ({
+  deg: Object.fromEntries(a.degradation_curve.map(c => [c.compound, c.points.map(p => p.model_s)])),
+  pitloss: a.pit_loss?.seconds ?? null,
+});
+export const tyreSets = (a: TyreSets): Partial<Answers> => ({
+  sets: Object.fromEntries(
+    a.cars.map(c => [
+      c.driver,
+      Object.fromEntries(Object.entries(c.at_start).map(([k, s]) => [k, [s.new, s.used.map(u => u.laps)]])),
+    ]),
+  ),
+});

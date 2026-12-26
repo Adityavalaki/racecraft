@@ -1,0 +1,219 @@
+/* Who is where, at any second, worked out from the real lap times; and what the app is showing now: the second, the two drivers,
+   the choices of every screen. The names in capitals are the session on screen and change with it, everywhere at once. */
+import type { Cost, Win } from "./answers";
+import type { Driver, Race, Tel } from "./race";
+
+/** R the session, D its cars, BY the same by their three letters, N its laps */
+export let R!: Race;
+export let D: Driver[] = [];
+export let BY: Record<string, Driver> = {};
+export let N = 1;
+/** when the leader ended each lap, and the flag */
+export let LEAD: number[] = [0];
+export let TE = 1;
+
+/** A car at one moment: its place from 0, how far it is in laps, whether it stopped, laps and seconds behind the leader. */
+export interface Place {
+  d: Driver;
+  i: number;
+  p: number;
+  out: boolean;
+  lap: number;
+  gap: number | null;
+}
+export const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** t the second, on: playing, rate: how fast; sel the driver you follow and riv the one you compare with; cur the screen;
+    hide: results stay hidden; mph: miles an hour */
+export const S = { t: 0, on: false, rate: 1, sel: "", riv: "", cur: "replay", hide: false, mph: false };
+/** The order at S.t. rank() keeps it so. */
+export let O: Place[] = [];
+export const rank = () => (O = order(S.t));
+/** The choices made on each screen, by position in its list of dials. */
+export const V: Record<string, number[]> = {};
+
+export const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+
+/** Puts a session on screen. The same one again (a live race that grew, answers that came in) keeps the second. */
+export function take(r: Race) {
+  const again = R?.id == r.id;
+  R = r;
+  D = r.drv;
+  N = r.laps;
+  LEAD = r.LEAD;
+  TE = r.TE;
+  BY = Object.fromEntries(D.map(d => [d.c, d]));
+  // your two drivers stay yours in every session they drive in; else the two that start in front, which gives nothing away
+  const front = D.filter(d => d.run).sort((a, b) => (r.race ? a.grid - b.grid : a.i - b.i));
+  if (!BY[S.sel]) S.sel = (front.find(d => d.c != S.riv) ?? D[0])?.c ?? "";
+  if (!BY[S.riv] || S.riv == S.sel) S.riv = (front.find(d => d.c != S.sel) ?? D[0])?.c ?? "";
+  S.t = again ? clamp(S.t, 0, TE) : 0;
+  rank();
+}
+
+/** Where v falls in a rising list, with the share of the step it is in: 2.5 is halfway from entry 2 to entry 3. */
+export const find = (a: number[], v: number) => {
+  let lo = 0,
+    hi = a.length - 1;
+  while (hi - lo > 1) {
+    const m = (lo + hi) >> 1;
+    a[m] <= v ? (lo = m) : (hi = m);
+  }
+  return lo + (v - a[lo]) / (a[hi] - a[lo] || 1);
+};
+const slot = (d: Driver) => (-d.grid * 8) / R.len; // eight metres a grid slot
+/** How far a car is, in laps. */
+export const prog = (d: Driver, t: number) => {
+  if (t <= 0) return slot(d);
+  if (t >= d.T[d.last]) return d.last;
+  const i = Math.min(d.last - 1, Math.floor(find(d.T, t))),
+    u = find(d.q, (t - d.T[i]) / (d.T[i + 1] - d.T[i])) / (d.q.length - 1),
+    o = i ? 0 : slot(d);
+  return i + o + (1 - o) * u;
+};
+/** When it was that far. */
+export const timeAt = (d: Driver, p: number) => {
+  if (p >= d.last) return d.T[d.last];
+  if (p < 0) return 0;
+  const i = Math.floor(p),
+    k = (p - i) * (d.q.length - 1),
+    j = Math.floor(k),
+    f = d.q[j] + (d.q[Math.min(j + 1, d.q.length - 1)] - d.q[j]) * (k - j);
+  return d.T[i] + f * (d.T[i + 1] - d.T[i]);
+};
+export function order(t: number): Place[] {
+  const a = D.map(
+    (d): Place => ({ d, i: 0, p: prog(d, t), out: !d.run || (d.out && t >= d.T[d.last]), lap: 0, gap: null }),
+  );
+  t >= TE ? a.sort((x, y) => x.d.fin - y.d.fin) : a.sort((x, y) => +x.out - +y.out || y.p - x.p);
+  const L = a[0];
+  a.forEach((o, i) => {
+    o.i = i;
+    o.lap = o.out ? 0 : Math.max(0, Math.floor(L.p - o.p + 1e-6));
+    o.gap = o.out || t >= TE ? null : Math.max(0, t - timeAt(L.d, o.p));
+  });
+  return a;
+}
+export const pos = (c: string) => O.findIndex(o => o.d.c == c);
+export const me = () => O[pos(S.sel)];
+export const vs = () => O[pos(S.riv)];
+/** The lap the leader is on. */
+export const lap = () => clamp(Math.floor(O[0].p) + 1, 1, N);
+export const doneLap = (o: Place) => Math.min(o.d.last, Math.max(0, Math.floor(o.p + 1e-6)));
+/** It has taken the flag. */
+export const flagged = (d: Driver) => d.run && !d.out && S.t >= d.T[d.last];
+
+/** Runs on one set of tyres: [letter, first lap, last lap]. */
+export const stints = (d: Driver) => {
+  const o: [string, number, number][] = [];
+  [...d.tyre].forEach((c, i) => {
+    const s = o[o.length - 1];
+    if (!s || s[0] != c || d.pit.includes(i)) o.push([c, i + 1, i + 1]);
+    else s[2] = i + 1;
+  });
+  return o;
+};
+const STILL = { v: 0, th: 0, br: 0, g: 0 };
+/** Speed, throttle, brake and gear at a second; null for a car without telemetry. */
+export const tel = (d: Driver, t: number): Pick<{ [k in keyof Tel]: number }, "v" | "th" | "br" | "g"> | null => {
+  const T = d.tel;
+  if (!T) return null;
+  if (t <= 0 || t >= d.T[d.last]) return STILL;
+  const p = prog(d, t),
+    i = ((((p % 1) + 1) % 1) * (T.v.length - 1)) | 0,
+    z = t < 11 ? 1 - (1 - t / 11) ** 2 : 1; // shortcut: a standing start is a plain ramp until the lap's own telemetry is in
+  return {
+    v: T.v[i] * z,
+    th: t < 6 ? 100 : T.th[i],
+    br: t < 6 ? 0 : T.br[i],
+    g: z < 1 ? Math.max(1, Math.ceil(T.g[i] * z)) : T.g[i],
+  };
+};
+/** The best sectors after so many laps, of everybody and of each driver. */
+export const bests = (l: number) => {
+  const b = [9e9, 9e9, 9e9],
+    p: Record<string, number[]> = {};
+  for (const d of D) {
+    const own = (p[d.c] = [9e9, 9e9, 9e9]);
+    for (let i = 0; i < Math.min(l, d.s.length); i++)
+      d.s[i].forEach((x, k) => {
+        if (x) {
+          b[k] = Math.min(b[k], x);
+          own[k] = Math.min(own[k], x);
+        }
+      });
+  }
+  return { b, p };
+};
+/** Where a car would come back out if it stopped now. */
+export const rejoin = (c: string, loss: number) => {
+  const g = (O[pos(c)].gap || 0) + loss,
+    rest = O.filter((q): q is Place & { gap: number } => q.d.c != c && !q.out && q.gap != null),
+    before = rest.filter(q => q.gap < g);
+  return { p: before.length + 1, ah: before.at(-1), be: rest.find(q => q.gap >= g), g };
+};
+const NOWHERE: Win = { lap: 0, cars: {} };
+/** What a stop costs, as worked out on the latest lap there is an answer for. */
+export const win = () => {
+  let w = R.win[0] ?? NOWHERE;
+  for (const q of R.win) if (q.lap <= lap() - 1) w = q;
+  return w;
+};
+export const plan = (d: Driver): Cost | undefined => win().cars[d.c];
+
+/* ---------- the day itself: weather, flags, grip and overtake mode at any second, as the sensors and race control had it */
+export const atT = <T extends (number | null)[]>(a: T[], t: number): T | undefined => {
+  let r = a[0];
+  for (const q of a)
+    if ((q[0] ?? 0) <= t) r = q;
+    else break;
+  return r;
+};
+export const cond = (t: number) => {
+  const w = atT(R.wx, t),
+    y = R.flags.find(f => t >= f[0] && t < f[1]),
+    n = R.neutral.find(f => t >= f[0] && t < f[1]);
+  return {
+    air: w?.[1] ?? null,
+    track: w?.[2] ?? null,
+    wind: w?.[4] ?? null,
+    low: atT(R.grip, t)?.[1] ?? 0,
+    over: atT(R.over, t)?.[1] ?? null,
+    yellow: y ? y[3] : null,
+    stop: n ? n[2] : null,
+    end: t >= TE,
+  };
+};
+
+/* ---------- words for numbers */
+export const mss = (s: number | null) =>
+  s == null ? "none" : `${(s / 60) | 0}:${(s % 60).toFixed(3).padStart(6, "0")}`;
+export const clock = (s: number) =>
+  `${(s / 3600) | 0}:${String(((s / 60) | 0) % 60).padStart(2, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+export const gapT = (o: Place) =>
+  o.out
+    ? "Out"
+    : !o.i
+      ? "Leader"
+      : o.lap
+        ? `+${o.lap} lap${o.lap > 1 ? "s" : ""}`
+        : o.gap == null
+          ? ""
+          : "+" + o.gap.toFixed(1);
+export const nth = (n: number) => n + (["th", "st", "nd", "rd"][((n % 100) >> 3) ^ 1 && n % 10] || "th");
+export const share_ = (p: number) => (p < 0.0005 ? "none" : p < 0.01 ? "under 1%" : Math.round(p * 100) + "%");
+export const plural = (n: number, w: string) => `${n} ${w}${n == 1 ? "" : "s"}`;
+export const list = (a: (string | number)[]) =>
+  a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a.at(-1);
+/** RACE CONTROL WRITES LIKE THIS; the app does not. */
+export const cap = (s: string | null) =>
+  s
+    ? s[0].toUpperCase() +
+      s
+        .slice(1)
+        .toLowerCase()
+        .replace(/\bfia\b/g, "FIA")
+        .replace(/\bf1\b/g, "F1")
+    : "";
+export const cum = (a: number[], r: number) => a.slice(0, r).reduce((x, y) => x + y, 0);
+export const spd = (v: number) => Math.round(S.mph ? v * 0.6214 : v);
+export const unit = () => (S.mph ? "mph" : "km/h");
