@@ -146,3 +146,11 @@ def test_a_lap_without_any_speed_is_no_lap_and_is_passed_over():
     with pytest.raises(telemetry.NoLap):
         telemetry.lap(data, 1, 2)
     assert telemetry.lap(data, 1)["lap"] == 1
+
+
+def test_a_gear_the_feed_lost_reads_as_neutral():
+    """2026_04_SQ has such samples; cast to a whole number as they are, they became -2147483648."""
+    car = _car()
+    car.values["gear"][:8] = np.nan
+    lap = telemetry.lap(_data({1: car}, [(1, 1, 1000.0, 1060.0)]), 1, 1)
+    assert lap["gear"][0] == 0 and set(lap["gear"]) == {0, 4, 7}

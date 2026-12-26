@@ -120,7 +120,7 @@ def lap(data, driver: int, lap_number: int | None = None, t: float | None = None
     # Where the throttle is missing the brake channel is stuck on, so neither
     # pedal is known there; brake is reported off rather than on throughout.
     brake_g = (stepped("brake").astype(float) > 0) & np.isfinite(throttle_g)
-    gear_g = stepped("gear").astype(int)
+    gear_g = np.nan_to_num(stepped("gear").astype(float)).astype(int)  # a gear the feed lost reads as neutral
     pos = data.position.get(driver)
     if pos is not None and len(pos.t):
         xy = pos.at(at_t)
