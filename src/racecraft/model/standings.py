@@ -43,7 +43,7 @@ class Standings:
     sprints: int                                 # sprints counted
     last: dict | None                            # the latest result counted
     notes: list[str] = field(default_factory=list)
-    rounds: list[dict] = field(default_factory=list)   # the rounds counted, in order: each driver's points_by_round lines up
+    rounds: list[dict] = field(default_factory=list)   # the rounds counted, in order: everybody's points_by_round lines up
     missing_rounds: list[int] = field(default_factory=list)   # Grands Prix run before the latest and not counted
 
     def as_dict(self) -> dict:
@@ -226,7 +226,7 @@ def _drivers(df: pd.DataFrame, earlier: pd.DataFrame) -> list[dict]:
         races = rows[rows["code"] == "R"]
         out.append({
             "position": place,
-            "points_by_round": [_number(p) for p in rows.groupby("round")["points"].sum().reindex(rounds, fill_value=0.0)],
+            "points_by_round": _by_round(rows, rounds),
             "driver_number": int(latest["driver_number"]),
             "abbreviation": str(code),
             "full_name": None if pd.isna(latest["full_name"]) else str(latest["full_name"]),
@@ -248,6 +248,7 @@ def _constructors(df: pd.DataFrame) -> list[dict]:
     totals = df.groupby("team_key")["points"].sum().to_dict()
     order = _ranked(totals, lambda key: df[df["team_key"] == key])
     leader = totals[order[0]]
+    rounds = sorted(df["round"].unique())
     out = []
     for place, key in enumerate(order, start=1):
         rows = df[df["team_key"] == key]
@@ -256,6 +257,7 @@ def _constructors(df: pd.DataFrame) -> list[dict]:
         split = rows.groupby("abbreviation")["points"].sum().sort_values(ascending=False)
         out.append({
             "position": place,
+            "points_by_round": _by_round(rows, rounds),
             "team": str(latest["team_name"]),
             "team_color": None if pd.isna(latest["team_color"]) else str(latest["team_color"]),
             "points": _number(totals[key]),
@@ -266,6 +268,10 @@ def _constructors(df: pd.DataFrame) -> list[dict]:
             "drivers": [{"abbreviation": str(code), "points": _number(points)} for code, points in split.items()],
         })
     return out
+
+
+def _by_round(rows: pd.DataFrame, rounds: list) -> list:
+    return [_number(p) for p in rows.groupby("round")["points"].sum().reindex(rounds, fill_value=0.0)]
 
 
 def _finish(row) -> dict:
