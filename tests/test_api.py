@@ -411,6 +411,26 @@ def test_a_session_without_names_takes_them_from_the_nearest_one_that_has_them(c
         [(r["full_name"], r["team_name"], r["team_color"]) for r in data.drivers.to_dict("records")]
 
 
+def test_a_corner_counts_from_the_timing_line_unless_its_own_reference_lap_was_broken(client):
+    data = session_store.load(KEY)
+    share = data._nearest_outline_index(np.array([[0.0, 1000.0]]))[0] / (len(data.outline) - 1)
+
+    def at(distance):
+        data.markers = pd.DataFrame({"kind": "corner", "number": [1], "letter": [None], "x": [0.0], "y": [1000.0],
+                                     "distance": [distance]})
+        return replay_view._circuit(data, 1000.0)[0][0]["at"]
+    assert at(1000 * share + 20) == pytest.approx(share + 0.02, abs=1e-4)
+    assert at(1000 * share + 359) == pytest.approx(share, abs=1e-4)
+
+
+def test_blue_and_sector_flags_stay_out_of_the_whole_session_answer(client):
+    data = session_store.load(KEY)
+    said = ["WAVED BLUE FLAG FOR CAR 44 (SEC) TIMED AT 15:03:02", "CLEAR IN TRACK SECTOR 3", "SAFETY CAR DEPLOYED"]
+    data.race_control = pd.DataFrame({"t": [START + 1, START + 2, START + 3], "lap": 1, "category": "Flag", "flag": None,
+                                      "scope": None, "sector": None, "message": said})
+    assert [m[6] for m in replay_view.of(data)["messages"]] == ["SAFETY CAR DEPLOYED"]
+
+
 def test_flags_become_periods_with_a_start_and_an_end():
     flags = pd.DataFrame([(100, "YELLOW", 3), (110, "DOUBLE YELLOW", 4), (125, "CLEAR", 3), (131, "CLEAR", 4),
                           (900, "YELLOW", 1)], columns=["t", "flag", "sector"]).assign(lap=2)

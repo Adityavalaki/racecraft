@@ -25,6 +25,7 @@ from racecraft.store.db import connect, has_table
 TRACE_POINTS = 212             # one lap of telemetry: a point every 20 to 30 metres
 WEATHER_BEFORE_S = 90.0        # race control and the sensors run for an hour before the start
 YELLOW_GAP_S = 60.0            # a yellow flag this long after the last one is a new period
+LINE_SHIFT_M = 40.0            # the position feed has a car up to 26 m off the line as it crosses it; more is a broken lap
 
 _LETTER = {"SOFT": "S", "MEDIUM": "M", "HARD": "H", "INTERMEDIATE": "I", "WET": "W"}
 _NEUTRAL = {"4": "sc", "5": "red", "6": "vsc", "7": "vsc"}        # the feed's codes for the whole track
@@ -44,9 +45,12 @@ def of(data) -> dict:
     laps = {int(n): group for n, group in data.laps.groupby("driver_number")}
     drivers = [_driver(data, row, laps.get(int(row["driver_number"])), t0) for row in _people(data)]
     lengths = [d["trace"].pop("length_m") for d in drivers if d["trace"]]
-    corners, rotation = _circuit(data)
+    length = float(np.median(lengths)) if lengths else None
+    corners, rotation = _circuit(data, length)
     codes = {d["number"]: d["code"] for d in drivers}
-    said = penalties.feed(data.race_control, data.drivers, float("inf"), limit=1_000_000)[::-1]
+    # Blue flags and sector flags are left out: they repeat a state, and `yellow` has it as periods.
+    said = [m for m in penalties.feed(data.race_control, data.drivers, float("inf"), limit=1_000_000)[::-1]
+            if m["topic"] != penalties.TOPIC_NOISE]
     return {
         "session_key": data.session_key,
         "session": _session(data.meta),
@@ -55,7 +59,7 @@ def of(data) -> dict:
         "t0": t0,
         "end": _round(data.t_end - t0, 2),
         "laps": _int(data.meta.get("total_laps")) or max((len(d["end"]) for d in drivers), default=0),
-        "track": {"length_m": _round(float(np.median(lengths)), 0) if lengths else None, "rotation_deg": rotation,
+        "track": {"length_m": _round(length, 0), "rotation_deg": rotation,
                   "x": [p[0] for p in data.outline[:-1]], "y": [p[1] for p in data.outline[:-1]], "z": data.heights},
         "corners": corners,
         "drivers": drivers,
@@ -154,7 +158,7 @@ def _trace(data, number: int, laps: pd.DataFrame) -> dict | None:
     return None
 
 
-def _circuit(data) -> tuple[list[dict], float]:
+def _circuit(data, length: float | None) -> tuple[list[dict], float]:
     """Corners as shares of the lap, and how far to turn the map. A new session can lack both: then another year's."""
     markers, rotation = data.markers, data.meta.get("circuit_rotation_deg")
     corners = markers[markers["kind"] == "corner"]
@@ -168,16 +172,20 @@ def _circuit(data) -> tuple[list[dict], float]:
             same = others[others["location"].map(lambda name: circuit.canonical_circuit(str(name)) == home)]
             if len(same):
                 rotation = same.iloc[0]["circuit_rotation_deg"]
-                corners = con.execute("select number, letter, x, y from circuit_markers where kind = 'corner' "
+                corners = con.execute("select number, letter, x, y, distance from circuit_markers where kind = 'corner' "
                                       "and session_key = ? order by distance", [same.iloc[0]["session_key"]]).df()
     out = []
     if len(corners) and len(data.outline) > 2:
         placed = corners[corners["x"].notna() & corners["y"].notna()]
-        near = data._nearest_outline_index(placed[["x", "y"]].to_numpy(dtype=float))
-        for row, index in zip(placed.to_dict("records"), near):
+        near = data._nearest_outline_index(placed[["x", "y"]].to_numpy(dtype=float)) / (len(data.outline) - 1)
+        # A share counts from the timing line, as the telemetry does. The outline starts where the position feed has a car at
+        # that moment, which is a little off; the markers say how much, except where their own reference lap was broken.
+        around = length or float(np.hypot(*np.diff(np.asarray(data.outline, dtype=float), axis=0).T).sum()) / 10
+        shift = float(np.median(placed["distance"].to_numpy(dtype=float) - near * around))
+        near = near + (shift if abs(shift) <= LINE_SHIFT_M else 0.0) / around
+        for row, at in zip(placed.to_dict("records"), near):
             out.append({"name": f"{int(row['number'])}{_text(row['letter']) or ''}",
-                        "x": _round(row["x"], 0), "y": _round(row["y"], 0),
-                        "at": round(int(index) / (len(data.outline) - 1), 4)})
+                        "x": _round(row["x"], 0), "y": _round(row["y"], 0), "at": round(float(at) % 1, 4)})
     return sorted(out, key=lambda c: c["at"]), 0.0 if rotation is None or pd.isna(rotation) else float(rotation)
 
 
