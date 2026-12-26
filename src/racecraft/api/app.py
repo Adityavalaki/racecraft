@@ -27,10 +27,11 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from racecraft import resources
+from racecraft.api import calendar_view
 from racecraft.api import forecast
 from racecraft.api import guard
 from racecraft.api import insight
@@ -38,6 +39,7 @@ from racecraft.api import live_store
 from racecraft.api import pit_view
 from racecraft.api import places_view
 from racecraft.api import prediction_view
+from racecraft.api import replay_view
 from racecraft.api import session as session_store
 from racecraft.api import sync_view
 from racecraft.api import telemetry
@@ -100,9 +102,21 @@ def list_sessions(year: int | None = None, session: str | None = None, limit: in
     return out
 
 
+@app.get("/api/calendar")
+def calendar() -> dict:
+    """Every weekend by season, the sessions of it that are here, and the shape of each circuit. See `calendar_view`."""
+    return calendar_view.weekends()
+
+
 @app.get("/api/sessions/{session_key}")
 def session_info(session_key: str) -> dict:
     return _load(session_key).info()
+
+
+@app.get("/api/sessions/{session_key}/replay")
+def session_replay(session_key: str) -> Response:
+    """Everything about a session that does not change while it is replayed, in one answer. See `replay_view`."""
+    return Response(replay_view.encoded(_load(session_key)), media_type="application/json")
 
 
 @app.get("/api/sessions/{session_key}/state")

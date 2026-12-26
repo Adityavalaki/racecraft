@@ -6,6 +6,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from racecraft import config
+from racecraft.api import calendar_view
+from racecraft.api import replay_view
 from racecraft.api import session as session_store
 from racecraft.api.app import app
 from racecraft.store import lake
@@ -375,3 +377,61 @@ def test_requests_arriving_together_load_a_session_once(monkeypatch, tmp_path):
         thread.join(5)
     assert loads == ["2024_01_R"]
     assert len(got) == 4 and all(g is got[0] for g in got)
+
+
+def test_a_whole_session_comes_in_one_answer_counted_from_the_start(client):
+    body = client.get(f"/api/sessions/{KEY}/replay").json()
+    assert (body["t0"], body["end"], body["laps"]) == (START, 276.0, 3)
+    lead, second = body["drivers"]
+    assert (lead["code"], lead["name"], lead["color"]) == ("LEA", "A Leader", "ff0000")
+    assert lead["end"] == [90.0, 180.0, 270.0] and second["end"] == [96.0, 186.0, 276.0]
+    assert lead["tyre"] == "HHH" and lead["age"] == [5, 6, 7] and lead["sectors"][0] == [30.0, 30.0, 30.0]
+    trace = lead["trace"]
+    assert {len(trace[k]) for k in ("t", "speed", "throttle", "brake", "gear")} == {212}
+    assert trace["t"][0] == 0 and trace["t"][-1] == LAP and trace["throttle"][5] == 80
+    assert len(body["track"]["x"]) == len(body["track"]["z"]) == 600
+    assert body["messages"] == [[5.0, 1, "other", None, [], "GREEN", "GREEN LIGHT"]]
+
+
+def test_a_lap_the_feed_lost_leaves_a_hole_and_moves_nothing(client):
+    data = session_store.load(KEY)
+    data.laps = data.laps[data.laps["lap_number"] != 2].assign(compound=["MEDIUM", "None", "WET", "UNKNOWN"])
+    lead, second = replay_view.of(data)["drivers"]
+    assert lead["end"] == [90.0, None, 270.0] and lead["tyre"] == "M??" and second["tyre"] == "W??"
+    assert lead["sectors"][1] == [None, None, None]
+
+
+def test_flags_become_periods_with_a_start_and_an_end():
+    flags = pd.DataFrame([(100, "YELLOW", 3), (110, "DOUBLE YELLOW", 4), (125, "CLEAR", 3), (131, "CLEAR", 4),
+                          (900, "YELLOW", 1)], columns=["t", "flag", "sector"]).assign(lap=2)
+    assert replay_view.yellow_periods(flags, 50) == [[50.0, 81.0, 2, [3, 4]], [850.0, 855.0, 2, [1]]]
+    status = pd.DataFrame([(10, "1"), (60, "6"), (90, "7"), (95, "1"), (200, "4"), (260, "5")], columns=["t", "status"])
+    # The virtual safety car "ending" is still a virtual safety car; what never ends lasts to the end.
+    assert replay_view.neutral_periods(status, 50, 400) == [[10.0, 45.0, "vsc"], [150.0, 210.0, "sc"], [210.0, 350.0, "red"]]
+
+
+def test_the_map_is_there_although_positions_stop_before_the_fastest_laps(client):
+    """BUG-021: Monaco 2026 lost its positions after six minutes, and with them its map."""
+    data = session_store.load(KEY)
+    half = {n: session_store.Channel(c.t[c.t < START + 110], {k: v[c.t < START + 110] for k, v in c.values.items()})
+            for n, c in data.position.items()}
+    data.position, data.laps = half, pd.concat([data.laps] + [
+        data.laps[data.laps["lap_number"] == 3].assign(lap_number=3 + i, lap_time_s=80.0 - i, lap_end_t=START + 360 + i)
+        for i in range(1, 9)])
+    assert len(data._build_outline()) == 601
+
+
+def test_the_calendar_lists_what_is_here_and_what_is_not_with_each_circuits_shape(client, tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path / "data")
+    monkeypatch.setattr(config, "DEFAULT_SEASONS", (2024,))
+    missing = {"round": 2, "name": "Saudi Arabian", "date": "2024-03-09", "circuit": "Jeddah", "laps": None, "sessions": []}
+    monkeypatch.setattr(calendar_view, "_scheduled", lambda year: {1: {"name": "never used"}, 2: missing})
+    body = client.get("/api/calendar").json()
+    here, gone = body["seasons"][0]["weekends"]
+    assert (here["name"], here["date"], here["laps"], here["sessions"]) == ("Bahrain", "2024-03-02", 3, ["R"])
+    assert gone == missing
+    points = body["outlines"]["Sakhir"]
+    assert len(points) == 68 and {max(p[i] for p in points) - min(p[i] for p in points) for i in (0, 1)} <= {99, 100}
+    # The second time it comes from disk.
+    monkeypatch.setattr(calendar_view, "outline", lambda con, key, turn: pytest.fail("worked out again"))
+    assert client.get("/api/calendar").json() == body

@@ -1,0 +1,223 @@
+"""
+A whole session in one answer, for the interface to replay on its own (D-043).
+
+The interface draws every lap of every driver at once, so it takes everything
+that never changes during a replay in one request: the laps, one lap of
+telemetry per car, the road with its hills, the corners, the weather, the flags
+and what race control said. What moves (positions, a car's last seconds) and
+what the models think are requests of their own.
+
+Times count from the start of the race, or of the session where nobody races:
+add `t0` for the session time that every other request wants.
+"""
+
+from __future__ import annotations
+
+import json
+
+import numpy as np
+import pandas as pd
+
+from racecraft.api import penalties, telemetry, timing
+from racecraft.model import circuit
+from racecraft.store.db import connect, has_table
+
+TRACE_POINTS = 212             # one lap of telemetry: a point every 20 to 30 metres
+WEATHER_BEFORE_S = 90.0        # race control and the sensors run for an hour before the start
+YELLOW_GAP_S = 60.0            # a yellow flag this long after the last one is a new period
+
+_LETTER = {"SOFT": "S", "MEDIUM": "M", "HARD": "H", "INTERMEDIATE": "I", "WET": "W"}
+_NEUTRAL = {"4": "sc", "5": "red", "6": "vsc", "7": "vsc"}        # the feed's codes for the whole track
+
+
+def encoded(data) -> bytes:
+    """The answer as JSON. Worked out once: a loaded session never changes, and a live one is a new object each time."""
+    if getattr(data, "_replay", None) is None:
+        data._replay = json.dumps(of(data), ensure_ascii=False, separators=(",", ":")).encode()
+    return data._replay
+
+
+def of(data) -> dict:
+    race = data.session_name in timing.RACE_SESSIONS
+    first = data.laps[data.laps["lap_number"] == 1]["lap_start_t"].min() if race and len(data.laps) else None
+    t0 = data.t_start if first is None or pd.isna(first) else float(first)
+    laps = {int(n): group for n, group in data.laps.groupby("driver_number")}
+    drivers = [_driver(data, row, laps.get(int(row["driver_number"])), t0) for row in data.drivers.to_dict("records")]
+    lengths = [d["trace"].pop("length_m") for d in drivers if d["trace"]]
+    corners, rotation = _circuit(data)
+    codes = {d["number"]: d["code"] for d in drivers}
+    said = penalties.feed(data.race_control, data.drivers, float("inf"), limit=1_000_000)[::-1]
+    return {
+        "session_key": data.session_key,
+        "t0": t0,
+        "end": _round(data.t_end - t0, 2),
+        "laps": _int(data.meta.get("total_laps")) or max((len(d["end"]) for d in drivers), default=0),
+        "track": {"length_m": _round(float(np.median(lengths)), 0) if lengths else None, "rotation_deg": rotation,
+                  "x": [p[0] for p in data.outline[:-1]], "y": [p[1] for p in data.outline[:-1]], "z": data.heights},
+        "corners": corners,
+        "drivers": drivers,
+        "messages": [[_round(m["t"] - t0, 1), m["lap"], m["kind"], m["reason"],
+                      [codes.get(int(n), str(n)) for n in m["cars"]], m["flag"], m["message"]] for m in said],
+        "weather": _weather(data.weather, t0),
+        "yellow": yellow_periods(data.race_control, t0),
+        "neutral": neutral_periods(data.track_status, t0, data.t_end),
+        "grip": _switches(data.race_control, t0, "LOW GRIP CONDITIONS", "NORMAL GRIP CONDITIONS"),
+        "overtake": _switches(data.race_control, t0, "OVERTAKE ENABLED", "OVERTAKE DISABLED"),
+    }
+
+
+def _driver(data, row: dict, laps: pd.DataFrame | None, t0: float) -> dict:
+    number = int(row["driver_number"])
+    last = 0 if laps is None else int(laps["lap_number"].max())
+
+    def by_lap(name: str, digits: int, minus: float = 0.0) -> list:
+        """One column with a place for every lap from the first: a lap the feed lost stays empty instead of moving the rest."""
+        out = [None] * last
+        for lap, value in zip(laps["lap_number"], laps[name]) if last else ():
+            out[int(lap) - 1] = None if pd.isna(value) else _round(float(value) - minus, digits) if digits else int(value)
+        return out
+
+    tyres = ["?"] * last
+    for lap, compound in zip(laps["lap_number"], laps["compound"]) if last else ():
+        tyres[int(lap) - 1] = _LETTER.get(compound, "?")
+    return {
+        "number": number,
+        "code": _text(row["abbreviation"]) or str(number),
+        "name": _text(row["full_name"]) or f"Car {number}",
+        "team": _text(row["team_name"]) or "",
+        "color": _text(row["team_color"]),
+        "grid": _int(row["grid_position"]),
+        "position": _int(row["position"]),
+        "classified": _text(row["classified_position"]),
+        "status": _text(row["status"]) or "",
+        "start": by_lap("lap_start_t", 2, t0),
+        "end": by_lap("lap_end_t", 2, t0),
+        "tyre": "".join(tyres),
+        "age": by_lap("tyre_life", 0),
+        "time": by_lap("lap_time_s", 3),
+        "sectors": [list(s) for s in zip(*(by_lap(name, 3) for name in timing.SECTOR_COLUMNS))],
+        "place": by_lap("position", 0),
+        "pit": [int(n) for n in laps.loc[laps["is_pit_in_lap"].eq(True), "lap_number"]] if last else [],
+        "deleted": [int(n) for n in laps.loc[laps["deleted"].eq(True), "lap_number"]] if last else [],
+        "trace": None if laps is None else _trace(data, number, laps),
+    }
+
+
+def _trace(data, number: int, laps: pd.DataFrame) -> dict | None:
+    """The car's fastest lap with usable telemetry, at even steps of distance from line to line."""
+    timed = laps[laps["lap_time_s"].notna() & laps["lap_start_t"].notna() & laps["lap_end_t"].notna()]
+    flying = timed[~timed["is_pit_in_lap"].eq(True) & ~timed["is_pit_out_lap"].eq(True)]
+    for _, row in (flying if len(flying) else timed).sort_values("lap_time_s").iterrows():
+        if not telemetry.usable(data, number, row):
+            continue
+        lap = telemetry.lap(data, number, int(row["lap_number"]))
+        at = np.linspace(0, lap["length_m"], TRACE_POINTS)
+        nearest = np.clip(np.round(at / lap["step_m"]).astype(int), 0, len(lap["distance"]) - 1)
+
+        def even(name: str) -> np.ndarray:
+            values = np.asarray(lap[name], dtype=float)
+            known = np.isfinite(values)              # the feed loses a pedal here and there
+            return np.interp(at, np.asarray(lap["distance"])[known], values[known])
+
+        t = even("t")
+        t[-1] = float(row["lap_end_t"] - row["lap_start_t"])
+        return {"lap": lap["lap"], "time": lap["lap_time_s"], "length_m": lap["length_m"],
+                "t": [round(v, 2) for v in t.tolist()],
+                **{name: [round(v) for v in even(name).tolist()] for name in ("speed", "throttle")},
+                "brake": [int(lap["brake"][i]) for i in nearest], "gear": [int(lap["gear"][i]) for i in nearest]}
+    return None
+
+
+def _circuit(data) -> tuple[list[dict], float]:
+    """Corners as shares of the lap, and how far to turn the map. A new session can lack both: then another year's."""
+    markers, rotation = data.markers, data.meta.get("circuit_rotation_deg")
+    corners = markers[markers["kind"] == "corner"]
+    if corners.empty or rotation is None or pd.isna(rotation):
+        con = connect()
+        if has_table(con, "circuit_markers"):
+            home = circuit.canonical_circuit(str(data.meta.get("location")))
+            others = con.sql("select session_key, location, circuit_rotation_deg from sessions s "
+                             "where exists (select 1 from circuit_markers m where m.session_key = s.session_key "
+                             "and m.kind = 'corner') order by date_utc desc").df()
+            same = others[others["location"].map(lambda name: circuit.canonical_circuit(str(name)) == home)]
+            if len(same):
+                rotation = same.iloc[0]["circuit_rotation_deg"]
+                corners = con.execute("select number, letter, x, y from circuit_markers where kind = 'corner' "
+                                      "and session_key = ? order by distance", [same.iloc[0]["session_key"]]).df()
+    out = []
+    if len(corners) and len(data.outline) > 2:
+        placed = corners[corners["x"].notna() & corners["y"].notna()]
+        near = data._nearest_outline_index(placed[["x", "y"]].to_numpy(dtype=float))
+        for row, index in zip(placed.to_dict("records"), near):
+            out.append({"name": f"{int(row['number'])}{_text(row['letter']) or ''}",
+                        "x": _round(row["x"], 0), "y": _round(row["y"], 0),
+                        "at": round(int(index) / (len(data.outline) - 1), 4)})
+    return sorted(out, key=lambda c: c["at"]), 0.0 if rotation is None or pd.isna(rotation) else float(rotation)
+
+
+def _weather(weather: pd.DataFrame, t0: float) -> list[list]:
+    """[seconds, air, track, humidity, wind m/s, rain], from just before the start."""
+    out, track = [], None
+    for row in weather.sort_values("t").itertuples() if len(weather) else ():
+        if pd.notna(row.track_temp) and row.track_temp > 1:    # a track at 0 degrees is a gap in the sensor
+            track = row.track_temp
+        if row.t - t0 > -WEATHER_BEFORE_S and track is not None:
+            out.append([round(row.t - t0), _round(row.air_temp, 1), _round(track, 1), _round(row.humidity, 0),
+                        _round(row.wind_speed, 1), int(row.rainfall is True or row.rainfall == 1)])
+    return out
+
+
+def yellow_periods(race_control: pd.DataFrame, t0: float) -> list[list]:
+    """[from, to, lap, sectors]: from the first sector that shows yellow to the last "clear" that follows it."""
+    out: list[list] = []
+    for row in race_control.sort_values("t").itertuples() if len(race_control) else ():
+        t = _round(row.t - t0, 1)
+        if t is None or t < 0:
+            continue
+        if row.flag in ("YELLOW", "DOUBLE YELLOW"):
+            sector = [] if pd.isna(row.sector) else [int(row.sector)]
+            if not out or t - out[-1][0] > YELLOW_GAP_S:
+                out.append([t, t + 5, _int(row.lap), sector])
+            else:
+                out[-1][3] = sorted({*out[-1][3], *sector})
+        elif row.flag == "CLEAR" and out:
+            out[-1][1] = t
+    return out
+
+
+def neutral_periods(track_status: pd.DataFrame, t0: float, t_end: float) -> list[list]:
+    """[from, to, "sc" | "vsc" | "red"]: when nobody could race. A period without an end lasts to the end."""
+    out: list[list] = []
+    now = None
+    for row in track_status.sort_values("t").itertuples() if len(track_status) else ():
+        kind, t = _NEUTRAL.get(str(row.status)), _round(row.t - t0, 1)
+        if kind != now and now is not None:
+            out[-1][1] = t
+        if kind is not None and kind != now:
+            out.append([t, _round(t_end - t0, 1), kind])
+        now = kind
+    return [p for p in out if p[1] > 0]
+
+
+def _switches(race_control: pd.DataFrame, t0: float, on: str, off: str) -> list[list]:
+    """[seconds, 1 or 0] each time race control announced it."""
+    if not len(race_control):
+        return []
+    said = race_control[race_control["message"].isin([on, off])].sort_values("t")
+    return [[round(t - t0), int(message == on)] for t, message in zip(said["t"], said["message"])]
+
+
+def _round(value, digits: int):
+    if value is None or pd.isna(value):
+        return None
+    return round(float(value), digits) if digits else round(float(value))
+
+
+def _int(value) -> int | None:
+    return None if value is None or pd.isna(value) else int(value)
+
+
+def _text(value) -> str | None:
+    """What the feed wrote, without the ways it says nothing."""
+    text = "" if value is None or (not isinstance(value, str) and pd.isna(value)) else str(value).strip()
+    return None if text in ("", "None", "nan") else text

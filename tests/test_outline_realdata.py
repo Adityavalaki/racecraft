@@ -16,6 +16,7 @@ from racecraft.store import lake
 CIRCUITS = [
     ("2024_01_R", "Bahrain", 5.412),
     ("2025_08_R", "Monaco", 3.337),
+    ("2026_06_R", "Monaco 2026, whose positions stop after six minutes", 3.337),       # BUG-021
     ("2024_12_R", "Silverstone", 5.891),
     ("2025_16_R", "Monza", 5.793),
 ]
@@ -58,9 +59,6 @@ def test_outline_is_closed_and_evenly_spaced(key, name, official_km):
     assert steps.max() < 8 * np.median(steps), f"{name}: step of {steps.max():.0f} against median {np.median(steps):.0f}"
 
 
-def test_a_session_without_position_data_has_no_outline():
-    # 2026 Monaco lost its position feed before the race; the map must be
-    # empty rather than a shape invented from a handful of samples.
+def test_timing_works_where_the_positions_have_stopped():
     data = _load("2026_06_R")
-    assert data.outline == []
     assert data.state(data.t_start + 1000)["cars"], "timing should still work without positions"

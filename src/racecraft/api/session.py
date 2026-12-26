@@ -120,20 +120,20 @@ class SessionData:
         self.track_status = con.sql(
             f"select t, status, message from track_status where session_key = '{session_key}' order by t").df()
         self.race_control = con.sql(f"""
-            select t, lap, category, flag, scope, message from race_control
+            select t, lap, category, flag, scope, sector, message from race_control
             where session_key = '{session_key}' order by t""").df()
         self.weather = con.sql(
-            f"select t, air_temp, track_temp, rainfall, wind_speed from weather where session_key = '{session_key}' order by t").df()
+            f"select t, air_temp, track_temp, humidity, rainfall, wind_speed from weather where session_key = '{session_key}' order by t").df()
 
-        self.position = self._load_channels(con, "pos_data", ["x", "y"])
+        self.position = self._load_channels(con, "pos_data", ["x", "y", "z"])
         # rpm for the dashboards' rev bar: in the schema and filled by both sources.
         self.car = self._load_channels(con, "car_data", ["speed", "gear", "throttle", "brake", "drs", "rpm"])
         # Corner numbers and where they fall along the lap, for the traces.
         try:
-            self.markers = con.sql(f"""select kind, number, letter, distance from circuit_markers
+            self.markers = con.sql(f"""select {', '.join(_MARKER_COLUMNS)} from circuit_markers
                                        where session_key = '{session_key}'""").df()
         except duckdb.Error:
-            self.markers = pd.DataFrame(columns=["kind", "number", "letter", "distance"])
+            self.markers = _empty(_MARKER_COLUMNS)
         # Where each table came from (D-009 step 5). A lake from before that has no such
         # table, and a session ingested before it has no rows: everything there is FastF1's.
         try:
@@ -178,12 +178,12 @@ class SessionData:
         self.drivers = _drivers_from(tables)
         self.track_status = _ordered(tables.get("track_status"), ["t", "status", "message"])
         self.race_control = _ordered(tables.get("race_control"),
-                                     ["t", "lap", "category", "flag", "scope", "message"])
+                                     ["t", "lap", "category", "flag", "scope", "sector", "message"])
         self.weather = _ordered(tables.get("weather"),
-                                ["t", "air_temp", "track_temp", "rainfall", "wind_speed"])
+                                ["t", "air_temp", "track_temp", "humidity", "rainfall", "wind_speed"])
         self.position = {}
         self.car = {}
-        self.markers = tables.get("circuit_markers", pd.DataFrame(columns=["kind", "number", "letter", "distance"]))
+        self.markers = tables.get("circuit_markers", _empty(_MARKER_COLUMNS))
         self._assemble()
         return self
 
@@ -201,6 +201,7 @@ class SessionData:
         # keeps the clock and every axis built on it from dividing by zero.
         self.t_end = float(last) if np.isfinite(last) else self.t_start + 1.0
 
+        self.heights: list[float] = []         # of the road, one per outline point, in the feed's tenths of a metre
         self.outline = self._build_outline()
         self.bounds = self._bounds()
         self.drs_zones = self._build_drs_zones()
@@ -271,28 +272,33 @@ class SessionData:
             return []
 
         paths = []
-        for _, lap in timed.sort_values("lap_time_s").head(OUTLINE_LAPS).iterrows():
+        # Until enough are found, not the fastest few whatever they hold: positions can
+        # stop halfway through a session (Monaco 2026), before its fastest laps (BUG-021).
+        for _, lap in timed.sort_values("lap_time_s").iterrows():
             path = self._resample_lap(lap)
             if path is not None:
                 paths.append(path)
+                if len(paths) == OUTLINE_LAPS:
+                    break
         if not paths:
             return []
 
         outline = np.median(np.stack(paths), axis=0)
+        self.heights = [round(float(z), 1) for z in np.nan_to_num(outline[:, 2])]
         outline = np.vstack([outline, outline[:1]])           # close the loop
-        return [[round(float(x), 1), round(float(y), 1)] for x, y in outline]
+        return [[round(float(x), 1), round(float(y), 1)] for x, y, _ in outline]
 
     def _resample_lap(self, lap) -> np.ndarray | None:
-        """One lap's positions at OUTLINE_POINTS even steps of distance, or None if too sparse."""
+        """One lap's positions and heights at OUTLINE_POINTS even steps of distance, or None if too sparse."""
         channel = self.position.get(int(lap["driver_number"]))
         if channel is None or len(channel.t) == 0:
             return None
         mask = (channel.t >= lap["lap_start_t"]) & (channel.t <= lap["lap_end_t"])
         if mask.sum() < 100:
             return None
-        x, y = channel.values["x"][mask], channel.values["y"][mask]
+        x, y, z = (channel.values[c][mask] for c in ("x", "y", "z"))
         finite = np.isfinite(x) & np.isfinite(y)
-        x, y = x[finite], y[finite]
+        x, y, z = x[finite], y[finite], z[finite]
         if len(x) < 100:
             return None
 
@@ -305,7 +311,7 @@ class SessionData:
         if steps.max() > MAX_OUTLINE_STEP_FACTOR * np.median(steps[steps > 0]):
             return None
         even = np.linspace(0, distance[-1], OUTLINE_POINTS, endpoint=False)
-        return np.column_stack([np.interp(even, distance, x), np.interp(even, distance, y)])
+        return np.column_stack([np.interp(even, distance, c) for c in (x, y, z)])
 
     def _bounds(self) -> dict[str, float]:
         xs = [c.values["x"] for c in self.position.values() if len(c.t)]
@@ -580,6 +586,7 @@ class SessionData:
 
 
 _LAP_COLUMNS = ["driver_number", "driver", "lap_number", "lap_start_t", "lap_end_t"]
+_MARKER_COLUMNS = ["kind", "number", "letter", "x", "y", "distance"]
 
 
 def _overtake_changes(race_control: pd.DataFrame) -> pd.DataFrame | None:
