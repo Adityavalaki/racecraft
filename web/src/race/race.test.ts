@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { car, replay } from "../testing/replay";
 import * as E from "./engine";
-import { build, surname } from "./race";
+import { build, spelt, surname } from "./race";
 
 const by = (r: ReturnType<typeof build>, code: string) => r.drv.find((d) => d.c === code)!;
 
@@ -48,6 +48,11 @@ describe("a session made of the server's answer", () => {
   it("shortens names the way people do", () => {
     expect(["Lando Norris", "Nyck De Vries", "Guanyu Zhou", "Andrea Kimi Antonelli"].map(surname)).toEqual(
       ["Norris", "De Vries", "Zhou", "Antonelli"]);
+  });
+
+  it("writes a name with its accents, whichever way the feed sent it", () => {
+    expect(["Sergio Perez", "Sergio Pérez", "Nico Hulkenberg", "Lando Norris"].map(spelt)).toEqual(
+      ["Sergio Pérez", "Sergio Pérez", "Nico Hülkenberg", "Lando Norris"]);
   });
 });
 

@@ -108,6 +108,13 @@ export interface Race extends Answers {
 
 const GREY = "#8a8f98"; // a car whose team the feed did not name
 const middle = (a: number[]) => [...a].sort((x, y) => x - y)[a.length >> 1];
+const ACCENTS: [string, string][] = [
+  ["Perez", "Pérez"],
+  ["Hulkenberg", "Hülkenberg"],
+  ["Camara", "Câmara"],
+];
+/** The feeds write some names with their accents and some without. Here everybody has one spelling. */
+export const spelt = (name: string) => ACCENTS.reduce((s, [a, b]) => s.replace(a, b), name);
 /** Everybody has one word, but "Nyck De Vries" is De Vries. */
 export const surname = (name: string) => name.match(/((?:de|van|von|di|da|del) )?\S+$/i)?.[0] ?? name;
 export const colour = (c: Lost<string> | undefined) =>
@@ -118,7 +125,10 @@ function ranked<T>(all: T[], place: (d: T) => Lost<number>, by: (d: T) => number
   const known = all.filter(d => place(d)), // 0 is a start from the pit lane
     rest = all.filter(d => !place(d)).sort((a, b) => by(a) - by(b)),
     top = Math.max(0, ...known.map(d => place(d) ?? 0));
-  return new Map([...known.map((d): [T, number] => [d, place(d) ?? 0]), ...rest.map((d, i): [T, number] => [d, top + 1 + i])]);
+  return new Map([
+    ...known.map((d): [T, number] => [d, place(d) ?? 0]),
+    ...rest.map((d, i): [T, number] => [d, top + 1 + i]),
+  ]);
 }
 
 /** When each lap ended, from the start on. What the feed lost is spread evenly; a last lap without an end gets a usual one. */
@@ -155,8 +165,16 @@ export function build(a: Replay): Race {
       best: Math.min(9e9, ...d.time.filter((v, i) => v != null && !d.deleted.includes(i + 1)).map(Number)),
     };
   });
-  const grid = ranked(cars, q => q.d.grid, q => q.d.place[0] ?? 99),
-    fin = ranked(cars, q => (race ? q.d.position : null), q => (!race ? q.best : q.run ? q.T[q.T.length - 1] - q.T.length * 1e6 : 0)); // more laps, sooner
+  const grid = ranked(
+      cars,
+      q => q.d.grid,
+      q => q.d.place[0] ?? 99,
+    ),
+    fin = ranked(
+      cars,
+      q => (race ? q.d.position : null),
+      q => (!race ? q.best : q.run ? q.T[q.T.length - 1] - q.T.length * 1e6 : 0),
+    ); // more laps, sooner
   const drv = cars.map((q, i): Driver => {
     const { d, T } = q,
       n = T.length - 1,
@@ -167,8 +185,8 @@ export function build(a: Replay): Race {
       i,
       c: d.code,
       n: d.number,
-      name: d.name,
-      sn: surname(d.name),
+      name: spelt(d.name),
+      sn: surname(spelt(d.name)),
       team: d.team,
       hex,
       two,
@@ -204,8 +222,7 @@ export function build(a: Replay): Race {
       Math.min(...drv.filter(d => d.run && d.last >= l).map(d => d.T[l])),
     ),
     TE = race && !live ? LEAD[laps] : a.end;
-  if (race && !live)
-    for (const d of drv) d.out = d.run && d.T[d.last] < TE - 1 && !/^(finished|lapped)$/i.test(d.st);
+  if (race && !live) for (const d of drv) d.out = d.run && d.T[d.last] < TE - 1 && !/^(finished|lapped)$/i.test(d.st);
   const { x, y, z } = a.track,
     round = x.reduce((sum, v, i) => sum + Math.hypot(v - x[(i + 1) % x.length], y[i] - y[(i + 1) % x.length]), 0) / 10,
     len = a.track.length_m ?? round;

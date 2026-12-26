@@ -1,5 +1,4 @@
 /* The start. Every lamp is one real step, and the app is already on the page behind them. */
-import { look as lookOf } from "./ui/studio";
 import * as studio from "./ui/studio";
 import * as world from "./draw/world";
 import { R, S, calm } from "./race/engine";
@@ -13,7 +12,7 @@ import { lists, look, newest, open } from "./ui/session";
 import { restore } from "./ui/settings";
 import "./ui/shelf";
 import { kept } from "./ui/store";
-import { SOLO } from "./ui/view";
+import { P, SOLO } from "./ui/view";
 import { hello } from "./ui/windows";
 
 const lights = $("#lights")!,
@@ -40,7 +39,7 @@ async function start() {
     document.title = `${SCR[SOLO].n} · Racecraft`;
   }
   restore();
-  world.paint(lookOf(0), true);
+  world.paint(studio.look(0), true);
   world.start();
   world.zones([
     document.body,
@@ -63,6 +62,10 @@ async function start() {
 
   await sure(lists);
   lamp(2); // what there is
+  if (!SOLO && !kept().first) {
+    P.first = true; // the first start comes next, and there is only the ground behind it
+    app.classList.add("away");
+  }
   const wanted = new URLSearchParams(location.search).get("session") ?? "",
     id = SOLO && /^[A-Za-z0-9_]{1,40}$/.test(wanted) ? wanted : newest();
   if (id) await sure(() => open(id));

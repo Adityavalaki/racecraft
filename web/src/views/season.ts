@@ -46,11 +46,7 @@ export const standings: Screen = {
       return svg(
         w,
         h,
-        tx(
-          0,
-          14,
-          `Before ${R.place}, the rest of the season was simulated ${R.sims.season.toLocaleString("en")} times`,
-        ) +
+        tx(0, 14, `${R.sims.season.toLocaleString("en")} simulated seasons, from before ${R.place}`) +
           R.title
             .map((q, i) => {
               const y = 40 + i * rh,

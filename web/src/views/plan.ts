@@ -6,6 +6,7 @@ import {
   O,
   R,
   S,
+  TE,
   age,
   cap,
   clamp,
@@ -95,7 +96,7 @@ export const strategy: Screen = {
   needs: () => ["win"],
   say: () => {
     const c = win().cars[S.sel];
-    if (!c && !me().out && /[IW]/.test(tyre(me())))
+    if (!c && S.t < TE && !me().out && /[IW]/.test(tyre(me())))
       return `${nm(S.sel)} is on wet-weather tyres. The model plans dry stops only.`;
     if (!c || me().out) return `No stop left to plan for ${nm(S.sel)}.`;
     const now = c[5][Math.max(0, lap() - c[4])] ?? 0;
@@ -408,7 +409,7 @@ export const stewards: Screen = {
                     ? "g"
                     : "y",
       K = kinds[m[2]] ?? kinds.other;
-    return `<div class="two" style="position:absolute;inset:0;grid-template-columns:${w > 540 ? "56% 1fr" : "1fr"}"><div style="display:grid;grid-auto-rows:46px;align-content:start">${b.map((q, i) => `<div class="row ${i ? "" : "me"}" style="grid-template-columns:60px 50px minmax(0,1fr)"><span class="${i ? "d" : ""}">${when(q)}</span><b>${q[4][0] || ""}</b><span>${q[2] == "other" ? cap(q[6]) : (kinds[q[2]] ?? kinds.other) + (q[3] ? ", " + q[3].toLowerCase() : "")}</span></div>`).join("")}</div>${w > 540 ? `<div style="display:grid;align-content:start;gap:14px">${fl == "x" ? `<svg viewBox="0 0 200 90" style="width:min(230px,70%);height:auto"><rect x="3" y="8" width="194" height="70" rx="12" fill="none" stroke="var(--i)" stroke-width="5"/><text x="100" y="55" text-anchor="middle" style="font:760 35px 'Science Gothic';fill:var(--i)">${(m[6].match(/\d:\d\d\.\d+/) || ["Lap"])[0]}</text><path d="M18 68L182 18" stroke="#ff4a3d" stroke-width="9" stroke-linecap="round"/></svg>` : `<svg viewBox="0 0 200 120" style="width:min(230px,70%);height:auto"><path d="M14 6v112" stroke="var(--i)" stroke-width="7" stroke-linecap="round"/><path d="M18 10c40-14 62 16 104 2 20-7 40-6 64 0v62c-24-6-44-7-64 0-42 14-64-16-104-2z" fill="${{ y: "#ffd000", b: "#111", c: "#fff", p: "#ff4a3d", g: "#35c46a" }[fl]}" stroke="var(--i3)" stroke-width="1.5"/>${fl == "b" ? '<path d="M18 10c40-14 62 16 104 2 20-7 40-6 64 0L18 72z" fill="#fff"/>' : ""}</svg>`}<b style="font-size:24px;line-height:1.1">${K}${m[4].length ? ": " + m[4].map(c => (BY[c] ? BY[c].sn : c)).join(" and ") : ""}</b><span style="font-size:16px;line-height:1.5">${m[3] ? cap(m[3]) : m[2] == "other" ? cap(m[6]) : "An incident" + (m[6].match(/TURN \d+/)?.[0].replace("TURN", " at turn") ?? "")}.<br><span class="d">${what[K]}</span></span></div>` : ""}</div>`;
+    return `<div class="two" style="position:absolute;inset:0;grid-template-columns:${w > 540 ? "56% 1fr" : "1fr"}"><div style="display:grid;grid-auto-rows:46px;align-content:start">${b.map((q, i) => `<div class="row ${i ? "" : "me"}" style="grid-template-columns:60px 50px minmax(0,1fr)"><span class="${i ? "d" : ""}">${when(q)}</span><b>${q[4][0] || ""}</b><span>${q[2] == "other" ? cap(q[6]) : (kinds[q[2]] ?? kinds.other) + (q[3] ? ", " + q[3].toLowerCase() : "")}</span></div>`).join("")}</div>${w > 540 ? `<div style="display:grid;align-content:start;gap:14px">${fl == "x" ? `<svg viewBox="0 0 200 90" style="width:min(230px,70%);height:auto"><rect x="3" y="8" width="194" height="70" rx="12" fill="none" stroke="var(--i)" stroke-width="5"/><text x="100" y="54" text-anchor="middle" style="font:760 30px 'Science Gothic';fill:var(--i)">${(m[6].match(/\d:\d\d\.\d+/) || ["Lap"])[0]}</text><path d="M18 68L182 18" stroke="#ff4a3d" stroke-width="9" stroke-linecap="round"/></svg>` : `<svg viewBox="0 0 200 120" style="width:min(230px,70%);height:auto"><path d="M14 6v112" stroke="var(--i)" stroke-width="7" stroke-linecap="round"/><path d="M18 10c40-14 62 16 104 2 20-7 40-6 64 0v62c-24-6-44-7-64 0-42 14-64-16-104-2z" fill="${{ y: "#ffd000", b: "#111", c: "#fff", p: "#ff4a3d", g: "#35c46a" }[fl]}" stroke="var(--i3)" stroke-width="1.5"/>${fl == "b" ? '<path d="M18 10c40-14 62 16 104 2 20-7 40-6 64 0L18 72z" fill="#fff"/>' : ""}</svg>`}<b style="font-size:24px;line-height:1.1">${K}${m[4].length ? ": " + m[4].map(c => (BY[c] ? BY[c].sn : c)).join(" and ") : ""}</b><span style="font-size:16px;line-height:1.5">${m[3] ? cap(m[3]) : m[2] == "other" ? cap(m[6]) : "An incident" + (m[6].match(/TURN \d+/)?.[0].replace("TURN", " at turn") ?? "")}.<br><span class="d">${what[K]}</span></span></div>` : ""}</div>`;
   },
   lap: 1,
 };

@@ -13,7 +13,7 @@ import type {
   TitleOdds,
   TyreSets,
 } from "../api";
-import { colour, type Race } from "./race";
+import { colour, spelt, type Race } from "./race";
 
 /** What stopping would cost a car: the good window, the cheapest lap, the tyre that fits next, whether it can stay out, and the
     seconds lost against the cheapest lap for each lap from `from` on. */
@@ -150,12 +150,22 @@ export const windows = (a: PitWindows, lap: number): Win => ({
 export const prediction = (a: Prediction, r: Race): Partial<Answers> => ({
   sims: { ...r.sims, race: a.basis.runs },
   foretold: a.before_race,
-  pred: a.drivers.map(d => [d.abbreviation, d.win, d.podium, d.points, d.expected, d.p10, d.p50, d.p90, d.finish ?? []]),
+  pred: a.drivers.map(d => [
+    d.abbreviation,
+    d.win,
+    d.podium,
+    d.points,
+    d.expected,
+    d.p10,
+    d.p50,
+    d.p90,
+    d.finish ?? [],
+  ]),
 });
 export const standings = (a: Standings, r: Race): Partial<Answers> => ({
   stand: a.drivers.map(d => [
     d.abbreviation,
-    d.full_name ?? d.abbreviation,
+    spelt(d.full_name ?? d.abbreviation),
     d.team_name ?? "",
     tint(r, d.team_name, d.team_color),
     d.points,
