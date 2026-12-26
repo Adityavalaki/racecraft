@@ -465,3 +465,14 @@ def test_the_calendar_lists_what_is_here_and_what_is_not_with_each_circuits_shap
     # The second time it comes from disk.
     monkeypatch.setattr(calendar_view, "outline", lambda con, key, turn: pytest.fail("worked out again"))
     assert client.get("/api/calendar").json() == body
+
+
+def test_there_is_a_plan_from_the_grid_on_with_the_tyres_the_car_starts_on(client, monkeypatch):
+    from racecraft.api import insight
+
+    monkeypatch.setattr(insight, "for_session", lambda key: {
+        "is_race": True, "total_laps": 40, "degradation_used": {"HARD": 0.03, "MEDIUM": 0.06},
+        "compound_offset_s": {"HARD": 0.4, "MEDIUM": 0.0}, "pit_loss": {"seconds": 21.0, "spread_s": 1.0}})
+    cars = client.get(f"/api/sessions/{KEY}/pit-windows?t={START + 10}").json()["cars"]
+    assert [(c["compound"], c["age"], c["laps_completed"]) for c in cars] == [("HARD", 4, 0), ("HARD", 4, 0)]
+    assert cars[0]["window"]["costs"][0][0] == 0 and cars[0]["window"]["next_compound"] == "MEDIUM"

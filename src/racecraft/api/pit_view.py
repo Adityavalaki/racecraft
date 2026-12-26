@@ -8,7 +8,8 @@ gaps come from the timing at the clock's time, so nothing after it is used.
 
 For each running car: the stop lap that loses least over the rest of the race,
 and every lap within two seconds of it. For each car within three seconds of
-the one ahead: the chance that stopping first gets it the place.
+the one ahead: the chance that stopping first gets it the place. Until the
+first lap is done, the tyres are the ones each car stands on the grid with.
 """
 
 from __future__ import annotations
@@ -49,16 +50,20 @@ def for_session(session_key: str, t: float) -> dict:
     state = data.state(t)
     total = int(model.get("total_laps") or data.meta.get("total_laps") or 0)
     used = _compounds_run(data.laps, t)
+    grid = data.laps[data.laps["lap_number"] == 1].set_index("driver_number") if len(data.laps) else data.laps
 
     cars, windows = [], {}
     for row in state["drivers"]:
         number = int(row["driver_number"])
         compound, age, done = row.get("compound"), row.get("tyre_life"), int(row.get("laps_completed") or 0)
+        starting = row.get("status") == "not_started" and number in grid.index
+        if starting and pd.notna(grid.at[number, "tyre_life"]):
+            compound, age = grid.at[number, "compound"], int(grid.at[number, "tyre_life"]) - 1
         entry = {"driver_number": number, "abbreviation": row.get("abbreviation"), "team_color": row.get("team_color"),
                  "position": row.get("position"), "status": row.get("status"), "compound": compound, "age": age,
                  "laps_completed": done, "stops": row.get("stops"), "used": sorted(used.get(number, set())),
                  "window": None}
-        if row.get("status") == "racing" and compound in DRY and age is not None and done > 0:
+        if (starting or row.get("status") == "racing" and done > 0) and compound in DRY and age is not None:
             window = strategy.stop_window(total, done, compound, int(age), degradation, pit_loss, offsets,
                                           used.get(number, set()))
             if window is not None:
