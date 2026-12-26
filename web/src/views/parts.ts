@@ -1,7 +1,7 @@
 /* What the screens are made of: the colours that are on, a name in the sentence, lines and boxes, the small choices of a screen,
    the map, race control's news, the timing board. No figure holds a colour of its own: teams (d.pc), tyres (TY) and good or bad
-   (CP) come from the paint, fitted to the panel; d.gc and TG are the same for the open ground. */
-import type { Paint } from "../draw/paint";
+   (CP) come from draw/paint.ts, fitted to the panel; d.gc and TG are the same for the open ground. */
+import { GLOW, type Paint } from "../draw/paint";
 import type { Part } from "../race/ask";
 import {
   BY,
@@ -78,15 +78,17 @@ export interface Row {
   p: number;
 }
 export const $ = <T extends Element = HTMLElement>(s: string, r: ParentNode = document) => r.querySelector<T>(s);
-export const $$ = <T extends Element = HTMLElement>(s: string, r: ParentNode = document) => [...r.querySelectorAll<T>(s)];
+export const $$ = <T extends Element = HTMLElement>(s: string, r: ParentNode = document) => [
+  ...r.querySelectorAll<T>(s),
+];
 
 export const TY: Record<string, string[]> = {
-  S: ["Soft"],
-  M: ["Medium"],
-  H: ["Hard"],
-  I: ["Intermediate"],
-  W: ["Wet"],
-  "?": ["Unknown"],
+  S: ["Soft", GLOW.S],
+  M: ["Medium", GLOW.M],
+  H: ["Hard", GLOW.H],
+  I: ["Intermediate", GLOW.I],
+  W: ["Wet", GLOW.W],
+  "?": ["Unknown", GLOW["?"]],
 };
 /** tyre colours for the open ground */
 export const TG: Record<string, string> = {};
@@ -99,7 +101,6 @@ export const dress = (p: Paint) => {
     d.gc = p.tm[i];
     d.pc = p.tp[i];
   });
-  for (const k in TY) TY[k][1] = p.tyP[k];
   Object.assign(TG, p.tyG);
   Object.assign(CP, p.P);
 };

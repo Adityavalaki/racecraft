@@ -149,8 +149,6 @@ export const P = {
   four: false,
   shelf: false,
   first: false,
-  /** the wall of colours is being painted, and the page behind it stands still */
-  hold: false,
   /** the bar of laps is under the pointer */
   scrub: false,
   /** in a live session the clock rides along with the newest second */
@@ -162,9 +160,8 @@ export const P = {
 };
 /** how each screen was laid out by hand */
 export const LAY: Record<string, Mode> = {};
-/** 0 the race, 1 the plan, 2 the season: each has a ground of its own */
+/** 0 the race, 1 the plan, 2 the season */
 export const group = (k: string) => GROUPS.findIndex(g => g[1].includes(k));
-export const part = () => (P.four ? 0 : group(S.cur));
 /** what the layout should be; app.dataset.mode is what it is */
 export const mode = (): Mode =>
   P.four ? "four" : !world.ok ? "figures" : LAY[S.cur] || (innerWidth < 820 ? "model" : VIEW[S.cur].lay);

@@ -1,4 +1,4 @@
-/* The page as a whole: where everything stands, what happens when another screen, driver or colour is chosen, and the clock, which asks
+/* The page as a whole: where everything stands, what happens when another screen, driver or look is chosen, and the clock, which asks
    for the next frame only while something moves. */
 import * as FO from "../draw/forms";
 import * as world from "../draw/world";
@@ -11,10 +11,10 @@ import { refit, sentence, spoken } from "./head";
 import { sky } from "./keys";
 import { LIST, caption, order_, rows } from "./list";
 import { choose, controls, figure, figureLive, forgetScale, mapLive, panels, scale, shut } from "./panel";
-import { look, side } from "./studio";
+import { LOOK, paintOf } from "./look";
 import { keep } from "./store";
 import { duel, free, live, point, tags, tagsOff } from "./stage";
-import { LAY, P, VIEW, fk, form, mode, part, rounds, weekends } from "./view";
+import { LAY, P, VIEW, fk, form, mode, rounds, weekends } from "./view";
 import { tell } from "./windows";
 
 /* ---------- the bar: the names stretch or squeeze to fill exactly the room there is */
@@ -54,7 +54,7 @@ export function place(jump = false) {
   app.dataset.mode = m;
   app.dataset.m = S.cur;
   app.style.setProperty("--rows", String(cars + 1));
-  const wide = v.wide && m == "model" && w > 819 && !("studio" in app.dataset);
+  const wide = v.wide && m == "model" && w > 819;
   wide ? (app.dataset.wide = ["g", "s", "t"][V.timing[0]]) : delete app.dataset.wide;
   app.style.setProperty("--tw", wide ? (w > 1180 ? 418 : 350) + "px" : "");
   app.style.setProperty("--sh", Math.round(Math.min(v.w || 480, (w - (w > 1180 ? 250 : 200)) * 0.56)) + "px");
@@ -76,7 +76,7 @@ export function place(jump = false) {
   bar();
 }
 
-/* ---------- another screen, layout, driver or colour */
+/* ---------- another screen, layout, driver or look */
 export function go(k: string, first = false) {
   if (!VIEW[k]) return;
   const was = S.cur;
@@ -87,7 +87,6 @@ export function go(k: string, first = false) {
   );
   fitNav();
   place();
-  colour();
   controls();
   $("#sheet")!.setAttribute("aria-label", SCR[fk()].n);
   spoken(true);
@@ -101,7 +100,6 @@ export function layout(l: string) {
   if (P.four) panels();
   else LAY[S.cur] = l as (typeof LAY)[string];
   place();
-  colour();
   controls();
   sg = "";
   slow();
@@ -139,7 +137,6 @@ export function teams() {
 export function followed() {
   teams();
   keep({ sel: S.sel, riv: S.riv });
-  if (side().ac == "team") colour();
   world.line(BY[S.sel]);
   controls();
   caption();
@@ -150,17 +147,17 @@ export function followed() {
   wake();
   tell();
 }
-/** The paint of the part you are in. It runs over the page as a wave, unless a colour is being dragged: then it is there at once. */
-export function colour(live = false) {
-  const p = look(P.shelf ? -1 : part());
+/** The colours of the look that is on; the race shelf is always dark. They run over the page as a wave, or are there at once. */
+export function colour(at = false) {
+  const p = paintOf(P.shelf || LOOK.dark);
   dress(p);
-  world.paint(p, live);
+  world.paint(p, at);
   bar();
   wake();
   tell();
 }
-export function recolour(live = false) {
-  colour(live);
+export function recolour() {
+  colour();
   sg = "";
   forgetScale();
   slow();
@@ -331,7 +328,7 @@ function loop(n: number) {
   if (!busy && raw < 0.0087 && S.on && !P.scrub && S.rate < 6 && (skip ^= 1)) return again(); // on a 120 or 144 Hz screen the cars move a sixth of a pixel a frame: every second frame looks the same and costs half
   const dt = Math.min(0.1, raw);
   last = n;
-  if (document.hidden || P.hold) return;
+  if (document.hidden) return;
   if (!R) {
     if (world.frame(raw, n)) again(); // only the ground and its colours yet
     return;

@@ -6,10 +6,10 @@ import { $ } from "../views/parts";
 import { RATES, jump, play, round, seek, setRate } from "./dock";
 import { line, toast } from "./dom";
 import * as find from "./find";
+import { flip } from "./look";
 import { go, hide, layout } from "./page";
 import { choose } from "./panel";
 import { openSet } from "./settings";
-import * as studio from "./studio";
 import { SOLO, noLaps, weekends } from "./view";
 import { press } from "./windows";
 
@@ -40,8 +40,7 @@ export const PRESS: Record<string, (shift: boolean) => void> = {
     hide();
     toast(S.hide ? "Results are hidden" : "Results are shown");
   },
-  KeyC: () => studio.open(),
-  KeyT: () => studio.flip(),
+  KeyT: () => flip(),
 };
 /** The list of them in Settings. */
 export const LEGEND: [string[], string][] = [
@@ -52,7 +51,6 @@ export const LEGEND: [string[], string][] = [
   [["N"], "The next thing that happens, with Shift the one before"],
   [["[", "]"], "The view before, the next view"],
   [["Ctrl K"], "Search drivers, views, laps and settings"],
-  [["C"], "Colours"],
   [["T"], "Light or dark"],
   [["H"], "Hide or show results"],
   [["L"], "Names on the cars"],
@@ -90,8 +88,7 @@ addEventListener("keydown", e => {
     return;
   }
   if (ctrl || e.altKey || $("dialog[open]") || is("input[type=text],textarea,select") || !R) return;
-  if (c == "Escape") return studio.open(false);
-  if (/^(Arrow|Space|Home)/.test(c) && (is("input") || (c == "Space" && t.closest?.("#studio")))) return; // a slider or a colour under the keys keeps them
+  if (/^(Arrow|Space|Home)/.test(c) && is("input")) return; // a slider under the keys keeps them
   if (c == "Slash" && e.shiftKey && !SOLO) {
     e.preventDefault();
     return openSet("keys");

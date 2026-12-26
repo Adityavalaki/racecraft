@@ -6,12 +6,12 @@ import { $ } from "../views/parts";
 import { RATES, setRate } from "./dock";
 import { CROSS, toast } from "./dom";
 import * as first from "./first";
+import { LOOK, setLook } from "./look";
 import { LEGEND } from "./keys";
 import { choose, figure } from "./panel";
 import { go, hide, slow } from "./page";
 import { CAL, PLANS, SYNC, bring, coming, loading, look, short } from "./session";
 import { keep, kept, wasMiles } from "./store";
-import * as studio from "./studio";
 import { SOLO, VIEW } from "./view";
 
 /* ---------- what was set the last time. It can be old, or changed by hand, so every value is checked */
@@ -91,30 +91,24 @@ const choice = async () => {
   renew();
 };
 
-const LOOK: [string, string][] = [
-  ["light", "Light"],
-  ["dark", "Dark"],
-  ["auto", "Like Windows"],
-];
 const SECT: Record<string, [string, () => string]> = {
   display: [
     "Display",
     () =>
       so(
         "Light or dark",
-        "By day and by night the app keeps its own colours.",
-        seg("mode", LOOK, studio.COL.mode, "Light or dark"),
+        "The key T switches too.",
+        seg(
+          "dark",
+          [
+            [0, "Light"],
+            [1, "Dark"],
+          ],
+          +LOOK.dark,
+          "Light or dark",
+        ),
       ) +
-      so(
-        "Colours",
-        "36 backgrounds, 12 highlights and any colour of your own.",
-        '<span style="display:flex;gap:6px"><button class="tb" data-sv="wall" id="sv-wall">See them all</button><button class="btn" data-sv="studio" id="sv-studio">Open</button></span>',
-      ) +
-      so(
-        "Easier to tell apart",
-        "No red beside green, on the track too.",
-        sw("cb", !!studio.COL.cb, "Easier to tell apart"),
-      ) +
+      so("Easier to tell apart", "No red beside green, on the track too.", sw("cb", LOOK.cb, "Easier to tell apart")) +
       so(
         "Speeds",
         "On every screen.",
@@ -244,8 +238,8 @@ const SECT: Record<string, [string, () => string]> = {
         '<button class="tb" data-sv="first" id="sv-first">Show it again</button>',
       ) +
       so(
-        "Start look",
-        "Colours and settings as they were on the first day. The colours you kept stay.",
+        "Start settings",
+        "Light, and every other setting as it was on the first day.",
         '<button class="tb" data-sv="reset" id="sv-reset">Put it all back</button>',
       ),
   ],
@@ -261,16 +255,8 @@ export const miles = (on = !S.mph) => {
   figure();
 };
 const SET: Record<string, (v: string) => void> = {
-  mode: v => studio.setMode(v),
-  cb: () => studio.tellApart(),
-  wall: () => {
-    box.close();
-    studio.openWall();
-  },
-  studio: () => {
-    box.close();
-    studio.open(true);
-  },
+  dark: v => setLook({ dark: v == "1" }),
+  cb: () => setLook({ cb: !LOOK.cb }),
   mph: v => miles(v == "1"),
   names: v => choose("replay", 1, +v),
   fights: v => choose("replay", 2, +v),
@@ -289,11 +275,11 @@ const SET: Record<string, (v: string) => void> = {
     first.open();
   },
   reset: () => {
-    studio.startLook();
+    setLook({ dark: false, cb: false });
     if (S.hide) hide();
     wear({ replay: START });
     go(S.cur);
-    toast("Back to the start look. Undo in Colours brings yours back");
+    toast("Everything is as on the first day");
   },
 };
 let sec = "display";
@@ -337,5 +323,3 @@ box.onclick = e => {
   }
 };
 $("#bs")!.onclick = () => openSet();
-$("#bt")!.onclick = () => studio.flip();
-$("#bc")!.onclick = () => studio.open();

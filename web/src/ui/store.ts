@@ -1,12 +1,10 @@
 /* What stays on this computer from one visit to the next: one entry in the window's own storage. It can be old, or changed by hand,
    so whoever reads a value checks it. A page that may not keep anything simply starts fresh the next time. */
-import type { Colours } from "./studio";
-
 const NAME = "racecraft:v2"; // also in public/assets/ground.js
 export interface Kept {
-  /** the colours, and the ground they give, which is on the page before anything else */
-  col?: Partial<Colours>;
-  ground?: string;
+  /** the look: dark or light, and no red beside green */
+  dark?: boolean;
+  cb?: boolean;
   /** your two drivers, and the screen that was open */
   sel?: string;
   riv?: string;

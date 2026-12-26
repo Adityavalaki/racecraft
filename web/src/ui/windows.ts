@@ -1,4 +1,4 @@
-/* More than one window. The main one has the clock, the session and the colours; every other shows one screen and follows it. All
+/* More than one window. The main one has the clock, the session and the look; every other shows one screen and follows it. All
    windows of the app share one browser profile, so they reach each other over a channel, without the server. */
 import { BY, R, S } from "../race/engine";
 import { $ } from "../views/parts";
@@ -6,9 +6,9 @@ import { seek, setRate } from "./dock";
 import { toast } from "./dom";
 import { PRESS } from "./keys";
 import { figure } from "./panel";
-import { followed, hide, recolour, slow, wake } from "./page";
+import { LOOK, setLook } from "./look";
+import { followed, hide, slow, wake } from "./page";
 import { open as openSession } from "./session";
-import { COL, takeCol, type Colours } from "./studio";
 import { SOLO } from "./view";
 
 /** where the main window is */
@@ -21,7 +21,8 @@ interface State {
   riv: string;
   hide: boolean;
   mph: boolean;
-  col: Omit<Colours, "kept">;
+  dark: boolean;
+  cb: boolean;
 }
 type Word =
   | ({ kind: "state" } & State)
@@ -40,13 +41,12 @@ const air = typeof BroadcastChannel == "undefined" ? null : new BroadcastChannel
     riv: S.riv,
     hide: S.hide,
     mph: S.mph,
-    col: { mode: COL.mode, day: COL.day, night: COL.night, ln: COL.ln, cb: COL.cb },
+    ...LOOK,
   });
 let others = false, // a window has said hello
   taking = false, // what changes now came from the main window
   got = false,
   said = "",
-  worn = "",
   latest: State | null = null;
 /** Something changed here: the main window says so, another one asks for it. */
 export const tell = () => {
@@ -88,12 +88,7 @@ async function obey(m: State) {
     }
     if (other(m)) pair(m);
     if (Math.abs(S.t - m.t) > (m.on ? 0.25 + 0.3 * S.rate : 0.05)) seek(m.t);
-    const c = JSON.stringify(m.col);
-    if (c != worn) {
-      worn = c;
-      takeCol(m.col);
-      recolour();
-    }
+    if (m.dark != LOOK.dark || m.cb != LOOK.cb) setLook({ dark: m.dark, cb: m.cb });
   } finally {
     taking = false;
     got = true;

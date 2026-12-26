@@ -47,26 +47,18 @@ export const L = {
 /** What the page wants to hear: the window has another size; the graphics card is gone, or back. */
 export const tell = { size() {}, card() {} };
 
-/* ---------- colours of the page. A paint is worked out in paint.ts; every part of the page wears one through data-p, and the rule
-   that belongs to it is written here just before it is first worn */
-const root = document.documentElement,
-  RULES = new Map<string, string>(),
-  sheet = document.head.appendChild(document.createElement("style"));
+/* ---------- colours of the page. Every part of it wears one of the two looks through data-look (ui/page.css); the pictures have the
+   same colours as numbers, from paint.ts */
+const root = document.documentElement;
 let p1: Paint, // on its way out
   p2: Paint, // the one that is on
   pw = 1,
   worn: HTMLElement[] = [],
   wornAt = -1;
 export const pal = () => p2;
-export function rule(t: Paint) {
-  const had = RULES.delete(t.n);
-  RULES.set(t.n, t.css);
-  if (had) return;
-  while (RULES.size > 90) RULES.delete([...RULES.keys()].find(n => n != p1?.n && n != p2?.n && n != t.n)!);
-  sheet.textContent = [...RULES].map(([n, c]) => `[data-p=${n}]{${c}}`).join("");
-}
 const zone = (e: HTMLElement, t: Paint) => {
-  if (e.dataset.p != t.n) e.dataset.p = t.n;
+  const n = t.dark ? "dark" : "light";
+  if (e.dataset.look != n) e.dataset.look = n;
 };
 /** The parts of the page that change colour with the ground, when the wave of the new one reaches them. */
 export function zones(a: HTMLElement[]) {
@@ -737,7 +729,7 @@ function paintStill(ht: number) {
       uEnd: b.g.span,
       uR,
       uK: [fA.flat ? 1 : lift(a.mat) / U, fB.flat ? 1 : lift(b.mat) / U],
-      uGl: +t.dark,
+      uGl: t.dark,
       uG: t.vg,
       uI: t.vk,
       tA: 0,
@@ -785,7 +777,7 @@ function paintStill(ht: number) {
         uK: [1, 1],
         uN: SP,
         uSt: 1,
-        uW: [DPR, 0, al * (t.d ? 0.2 : 0.26), 1],
+        uW: [DPR, 0, al * (t.dark ? 0.2 : 0.26), 1],
       });
       gl.drawElements(gl.TRIANGLES, strand.n, gl.UNSIGNED_INT, 0);
       gl.depthMask(true);
@@ -857,7 +849,7 @@ function paintStill(ht: number) {
       k2: p2.vk,
       a2: p2.v0,
       b2: p2.v1,
-      uDk: [p1.d, p2.d],
+      uDk: [p1.dark, p2.dark],
       uCF: [p1.cf, p2.cf],
       uTm: tint3,
       uKA: kA,
@@ -994,7 +986,7 @@ function showCars(ht: number) {
     uC: t.vs,
     uTm: tint3,
     uPx,
-    uInk: t.d ? t.vg : t.vk,
+    uInk: t.dark ? t.vg : t.vk,
     uOut: 4 * DPR,
   });
   gl.drawArrays(gl.POINTS, 0, CARDOTS * MAX);
@@ -1104,8 +1096,7 @@ export function redo(d = 0.5) {
 }
 /** Other colours, which run over the page from the middle of the stage; now: at once. */
 export function paint(t: Paint, at = false) {
-  if (!t || t === p2) return;
-  rule(t);
+  if (t === p2) return;
   p1 = at || calm || !ok || !p2 ? t : p2;
   p2 = t;
   FO.setPal(t);
@@ -1118,31 +1109,6 @@ export function paint(t: Paint, at = false) {
   tint();
   names();
   hard = true;
-}
-/** The picture that is on the page, painted in other colours, for the wall of all backgrounds. Every one is drawn, handed to f and
-    painted over again within this one step, so none of them is ever seen here. */
-export function snap(list: Paint[], f: (picture: HTMLCanvasElement, i: number) => void) {
-  if (!ok || lost || m < 1 || want || pw < 1 || b.g != now) return false;
-  const mine = p2,
-    wear = (t: Paint) => {
-      p1 = p2 = t;
-      FO.setPal(t);
-      load(b, b.n);
-      if (FO.form(b.n).strands) {
-        strands();
-        grow = 1;
-      }
-      tint();
-      names();
-      paintStill(0);
-      display(0);
-    };
-  list.forEach((t, i) => {
-    wear(t);
-    f(cv!, i);
-  });
-  wear(mine);
-  return true;
 }
 type Box = Pick<DOMRect, "left" | "top" | "width" | "height">;
 /** Where on the page the picture belongs. */
@@ -1213,7 +1179,6 @@ export const cur = () => (!ok ? "" : m >= 0.5 ? b.n : a.n);
 export const next = () => (!ok ? "" : want ? want.n : b.n);
 export const busy = () => ok && (m < 1 || !!want);
 export const turned = () => orb[0] != 0 || orb[1] != 0 || zoomed != 1;
-export const stats = () => ({ W, H, DPR, Q, m, cur: cur(), want: !!want });
 
 /** Another session is on screen, or the same one has grown. Must run after forms.fresh and in the new session's colours; the page
     then says whose lap is on the road, and which picture. */

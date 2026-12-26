@@ -1,16 +1,14 @@
-/* The first start: a driver, light or dark, how much data. Behind it is only the ground, so a new colour can be seen to arrive. On a
+/* The first start: a driver, light or dark, how much data. Behind it is only the ground, so that the other look can be seen to arrive. On a
    computer without any data the driver comes last: there is nobody to pick from before the first session is here. */
 import { api, type DataChoice } from "../api";
-import { rule } from "../draw/world";
-import * as PAINT from "../draw/paint";
 import { D, R, S, calm } from "../race/engine";
 import { $ } from "../views/parts";
 import { play } from "./dock";
 import { app, toast } from "./dom";
+import { LOOK, paintOf, setLook } from "./look";
 import { follow, go, show } from "./page";
 import { PLANS, SESSIONS, SYNC, bring, coming, look, newest, open as openSession, short } from "./session";
 import { keep } from "./store";
-import * as studio from "./studio";
 import { P } from "./view";
 
 const el = $<HTMLDialogElement>("#first")!;
@@ -20,12 +18,8 @@ let steps: string[] = [],
   saved: DataChoice | null = null, // nothing is fetched as long as nobody has chosen
   trouble = "";
 
-const card = (m: string, t: string, s: string) => {
-  const c = (m == "auto" ? studio.sysDark() : m == "dark") ? studio.COL.night : studio.COL.day,
-    p = studio.paintOf(c.bg[0], c.ac, c.pan);
-  rule(p);
-  return `<button class="ch" data-fm="${m}" id="fm-${m}" data-p="${p.n}" aria-pressed="${studio.COL.mode == m}"><span class="cs_">${[...new Set(p.tm)].map(h => `<i style="background:${h}"></i>`).join("")}</span><b>${t}</b><span>${s}</span></button>`;
-};
+const card = (dark: boolean, t: string, s: string) =>
+  `<button class="ch" data-fm="${+dark}" id="fm-${+dark}" data-look="${dark ? "dark" : "light"}" aria-pressed="${LOOK.dark == dark}"><span class="cs_">${[...new Set(paintOf(dark).tm)].map(h => `<i style="background:${h}"></i>`).join("")}</span><b>${t}</b><span>${s}</span></button>`;
 /** The sessions of the weekend that is on its way. */
 const waiting = () => {
   const now = coming() ?? SYNC?.items.find(i => i.state != "present");
@@ -52,13 +46,7 @@ const STEPS: Record<string, () => string> = {
       )
       .join("")}</div>`,
   look: () =>
-    `<h2>Light or dark?</h2><p>Both have their own colours.<span class="kb"> T switches between them, C opens all the others.</span></p><div class="three">${card("light", "Light", "For a bright room.")}${card("dark", "Dark", "For the evening. Panels stand out from the ground and your driver's line glows.")}${card("auto", "Like Windows", "Changes when your computer does.")}</div><div class="sets" role="group" aria-label="Ready-made colours">${PAINT.SETS.map(
-      (s, n) => {
-        const k = studio.isDark() ? "night" : "day",
-          p = studio.setOf(n)[k];
-        return `<button class="dc" data-fs="${n}" id="fs-${n}" title="${s[0]}" aria-label="${s[0]}" aria-pressed="${p.bg.join() == studio.COL[k].bg.join() && p.ac == studio.COL[k].ac}" style="${studio.disc(p)}"></button>`;
-      },
-    ).join("")}</div>`,
+    `<h2>Light or dark?</h2><p>You can switch at any time, with the button at the top or the key T.</p><div class="two2">${card(false, "Light", "For a bright room.")}${card(true, "Dark", "For the evening. Panels stand out from the ground and your driver's line glows.")}</div>`,
   data: () =>
     `<h2>How much race data do you want?</h2><p>Racecraft downloads it from free public sources, newest race first. You can use the app while it downloads, and each session appears as it arrives.</p><div class="three">${PLANS.map(([id, title, cost, what]) => `<button class="ch" data-fp="${id}" id="fp-${id}" aria-pressed="${id == plan}"><b>${title}</b><span>${cost}</span><span>${what}</span></button>`).join("")}</div><p>It only downloads while Racecraft is open. Close it whenever you like: it carries on from where it stopped. You can get more later in Settings. Times are estimates and depend on your connection.</p>`,
   wait: () => {
@@ -100,7 +88,6 @@ export async function open() {
   P.first = true;
   app.classList.add("away");
   play(false);
-  studio.open(false);
   show();
   draw();
   if (!el.open) el.showModal();
@@ -145,8 +132,7 @@ el.onclick = e => {
   if (!d) return;
   if (d.ft) return void next(+d.ft);
   if (d.fd) follow(d.fd);
-  else if (d.fm) studio.setMode(d.fm);
-  else if (d.fs) studio.wearSet(+d.fs);
+  else if (d.fm) setLook({ dark: d.fm == "1" });
   else if (d.fp) plan = d.fp as DataChoice;
   else if ("again" in d) fetchIt();
   draw();

@@ -277,12 +277,12 @@ const LEFT = () => -GEO.w / 2 - 10,
   pitch = () => wide() / (R.race ? N : TE / LTB); // from one lap to the next
 
 /** the colours of the paint that is on, for the figures as 0 to 255 */
-type Colours = Omit<Paint, "g" | "k" | "s" | "k2"> & { g: number[]; k: number[]; s: number[]; k2: number[] };
+type Colours = Omit<Paint, "g" | "k" | "s"> & { g: number[]; k: number[]; s: number[] };
 let PAL: Colours,
   OWN: number[][] = [];
 export const setPal = (p: Paint) => {
   const big = (a: number[]) => a.map(v => v * 255);
-  PAL = { ...p, g: big(p.vg), k: big(p.vk), s: big(p.vs), k2: rgb(p.k2) };
+  PAL = { ...p, g: big(p.vg), k: big(p.vk), s: big(p.vs) };
   OWN = p.tm.map(rgb);
 };
 /** 2 the driver you follow, 1 the one you compare with */
@@ -290,18 +290,7 @@ export const role = (d: Driver) => (d.c == S.sel ? 2 : d.c == S.riv ? 1 : 0);
 export const TYC = (k: string) => rgb(PAL.tyC[k] || "#888888");
 const mix3 = (a: number[], b: number[], k: number) => [0, 1, 2].map(i => a[i] + (b[i] - a[i]) * k),
   own = (d: Driver) => OWN[d.i],
-  tone = (d: Driver, quiet = 0.58) => {
-    const r = role(d);
-    return PAL.mono
-      ? r == 2
-        ? PAL.s
-        : r
-          ? PAL.k2
-          : mix3(PAL.k, PAL.g, quiet + 0.02)
-      : r
-        ? own(d)
-        : mix3(own(d), PAL.g, quiet);
-  },
+  tone = (d: Driver, quiet = 0.58) => (role(d) ? own(d) : mix3(own(d), PAL.g, quiet)),
   HW = [0.85, 1.7, 2.7],
   BR = (r: number) => clamp(pitch() * [0.16, 0.26, 0.36][r], [1.2, 1.8, 2.5][r], [2.5, 4.2, 5.8][r]),
   put = (o: Out, c: number[]) => {
@@ -343,13 +332,7 @@ const QXX = (v: number) => left() + (Math.min(0.92, v) / 0.92) * (ENDX() - left(
   finRow = (d: Driver) => (hidden() ? PL[d.i][1] : D.filter(x => x.run && x.fin < d.fin).length),
   PAIRC = (d: Driver, hi: boolean) => {
     const m = MATE[d.i];
-    return PAL.mono
-      ? hi
-        ? m.s > 0
-          ? PAL.s
-          : PAL.k2
-        : mix3(PAL.k, PAL.g, m.s > 0 ? 0.42 : 0.66)
-      : mix3(m.s > 0 ? own(d) : mix3(own(d), PAL.k, 0.55), PAL.g, hi ? 0 : 0.35);
+    return mix3(m.s > 0 ? own(d) : mix3(own(d), PAL.k, 0.55), PAL.g, hi ? 0 : 0.35);
   },
   /** speed at s metres of the lap; 0 without telemetry */
   vAt = (d: Driver, s: number) => {
@@ -462,7 +445,7 @@ export const F = {
       o[1] = p[1] + (TM[d.i][i] / SPAN) * PMAX;
       o[2] = p[3] + p[4] * f;
       o[3] = 0.0033;
-      put(o, PAL.mono ? mix3(PAL.k, PAL.g, LN[d.i][i] > 2.5 ? 0.75 : 0.25) : own(d));
+      put(o, own(d));
     },
     dot(d, l, o) {
       const p = RING[0],
@@ -692,7 +675,7 @@ export const F = {
     before: () => (odds = ODDS()),
     dotN(n, o) {
       const [p, k] = place(odds, n);
-      put(o, PAL.mono ? PAL.s : own(BY[S.sel]));
+      put(o, own(BY[S.sel]));
       o[0] = odds.x;
       o[1] = RY(Math.min(p, D.length - 1));
       if (p >= D.length) return;
@@ -863,7 +846,7 @@ export const F = {
       o[0] = CX(clamp(q.v, Q0 + 0.1, QX()));
       o[1] = crewY[q.r] + Math.sin(q.k * 2.399) * GEO.rh * 0.62;
       o[3] = n >= STOPS.length || q.v > QX() ? 0 : clamp(GEO.rh * 0.17, 2.6, 5);
-      put(o, !hi ? mix3(PAL.k, PAL.g, 0.7) : PAL.mono ? PAL.s : d ? own(d) : PAL.k);
+      put(o, !hi ? mix3(PAL.k, PAL.g, 0.7) : d ? own(d) : PAL.k);
     },
     tags: () =>
       CREW.map((c, r) => ({

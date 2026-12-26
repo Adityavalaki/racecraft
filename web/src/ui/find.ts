@@ -1,18 +1,17 @@
 /* Search: drivers, views, laps, moments and everything that can be set. */
 import { harmless } from "../api";
 import { D, LEAD, N, R, S, clamp, clock } from "../race/engine";
-import * as PAINT from "../draw/paint";
 import { ALL, GROUPS, SCR } from "../views";
 import { $, $$ } from "../views/parts";
 import { MOM, seek } from "./dock";
 import { plain } from "./dom";
 import * as first from "./first";
 import { pitWall } from "./keys";
+import { LOOK, flip } from "./look";
 import { follow, go, hide, layout } from "./page";
 import { CAL } from "./session";
 import { SECTIONS, miles, openSet } from "./settings";
 import { openShelf } from "./shelf";
-import * as studio from "./studio";
 import { group } from "./view";
 import { openWindow } from "./windows";
 
@@ -48,10 +47,7 @@ const all = (): Hit[] => [
   ["Hide results", S.hide ? "On" : "Off", hide],
   ["Speeds in miles", S.mph ? "On" : "Off", () => miles()],
   ["Choose another race", "2023 to " + CAL.seasons[0]?.year, () => void openShelf()],
-  ["Dark mode", studio.isDark() ? "On" : "Off", studio.flip],
-  ["Colours", "Panel at the side", () => studio.open(true)],
-  ["See every background at once", "Colours", studio.openWall],
-  ...PAINT.SETS.map((s, i): Hit => [`${s[0]} colours`, "Ready-made", () => studio.wearSet(i)]),
+  ["Dark mode", LOOK.dark ? "On" : "Off", flip],
   ["Pit wall", "Weather, flags and messages", pitWall],
   ...SECTIONS.map(([k, t]): Hit => [`Settings: ${t.toLowerCase()}`, "Settings", () => openSet(k)]),
   [`${SCR[S.cur].n} in its own window`, "Window", () => void openWindow()],

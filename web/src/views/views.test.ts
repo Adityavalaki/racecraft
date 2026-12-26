@@ -37,7 +37,7 @@ for (const [name, given] of Object.entries(SESSIONS))
     const again = take(build(replay(...given)));
     Object.assign(R, answers);
     fresh(again);
-    dress(make("#0e1110", "#b8e62e", {}, D.map((d) => [d.team, d.hex])));
+    dress(make(true, false, D.map((d) => [d.team, d.hex])));
     const bad: string[] = [];
     for (const t of [0, 45, 100, 500, R.TE])
       for (const [where, words] of all(t)) {

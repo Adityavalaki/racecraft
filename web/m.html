@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-look="light">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Racecraft</title>
     <link rel="stylesheet" href="/src/ui/page.css" />
-    <!-- the ground colour of the last time, before anything is painted -->
+    <!-- dark, if it was dark the last time, before anything is painted -->
     <script src="/assets/ground.js"></script>
   </head>
   <body>
@@ -25,22 +25,6 @@
           ><button class="ib" id="bh" aria-pressed="false" aria-label="Hide results" title="Hide results">
             <svg viewBox="0 0 24 24"><path d="M3 12s3.500-6 9-6 9 6 9 6-3.500 6-9 6-9-6-9-6zM4 20L20 4" /></svg></button
           ><button class="ib" id="bt" aria-label="Switch to dark"></button
-          ><button
-            class="ib"
-            id="bc"
-            aria-expanded="false"
-            aria-controls="studio"
-            aria-label="Colours"
-            title="Colours (C)"
-          >
-            <svg viewBox="0 0 24 24">
-              <path
-                d="M12 3a9 9 0 1 0 0 18c1.600 0 2.200-1 2.200-2 0-1.700-1.400-1.900-1.400-3.200 0-1 .8-1.600 1.900-1.600h2.500A3.900 3.900 0 0 0 21 10.400C20.600 6.200 16.800 3 12 3z"
-              />
-              <circle cx="7.800" cy="11.500" r=".9" />
-              <circle cx="11" cy="7.500" r=".9" />
-              <circle cx="15.800" cy="8.700" r=".9" />
-            </svg></button
           ><button class="ib" id="bs" aria-haspopup="dialog" aria-label="Settings" title="Settings">
             <svg viewBox="0 0 24 24">
               <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
@@ -75,7 +59,6 @@
         <div class="fig"></div>
       </section>
       <section id="four" aria-label="Four panels"></section>
-      <aside id="studio" class="card" aria-label="Colours" hidden></aside>
       <footer id="dock">
         <div id="go">
           <button id="play" class="btn"></button
@@ -134,17 +117,6 @@
     </dialog>
     <div id="who" class="card pop" popover role="listbox" aria-label="Choose a driver"></div>
     <dialog id="set" class="card pop" aria-label="Settings"></dialog>
-    <dialog id="wall" aria-label="Every colour at once">
-      <header>
-        <h2>See them all</h2>
-        <div id="wt" role="group" aria-label="What to show"></div>
-        <div id="wa_" role="radiogroup" aria-label="Highlight"></div>
-        <button class="ib x" aria-label="Close">
-          <svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19" /></svg>
-        </button>
-      </header>
-      <div id="tl"></div>
-    </dialog>
     <dialog id="first" aria-label="First start"></dialog>
     <div id="toast" popover="manual" role="status"></div>
     <script type="module" src="/src/main.ts"></script>

@@ -17,7 +17,7 @@ function open(given: Parameters<typeof replay>, answers = {}) {
   screens(again);
   track.fresh(R);
   FO.fresh();
-  FO.setPal(make("#0e1110", "#b8e62e", {}, D.map(d => [d.team, d.hex])));
+  FO.setPal(make(true, false, D.map(d => [d.team, d.hex])));
   D.forEach((_, i) => (FO.ROW[i] = i));
 }
 const at = (t: number) => {

@@ -115,22 +115,14 @@ export function dock() {
     g.globalAlpha = 1;
     return;
   }
-  const cap = wk ? "" : pal.cap,
-    edge = cap ? "#fff6ea" : ink;
-  if (cap) {
-    g.fillStyle = cap;
-    g.beginPath();
-    g.roundRect(FO.GEO.x0 - 2, y - 12, FO.GEO.x1 - FO.GEO.x0 + 16, 24, 12);
-    g.fill();
-  } // on a loud ground the tyre colours need a dark one of their own
   for (let l = 1; l <= n; l++) {
     const x = X(l),
       t = wk ? "" : d.tyre[l - 1],
       on = l <= k,
-      c = wk ? cs.getPropertyValue("--sig") : t ? pal.tyC[t] : edge;
+      c = wk ? cs.getPropertyValue("--sig") : t ? pal.tyC[t] : ink;
     if (!wk && ((!on && S.hide) || !d.run || l > d.last)) {
-      g.globalAlpha = cap ? 0.5 : 0.25;
-      g.fillStyle = edge;
+      g.globalAlpha = 0.25;
+      g.fillStyle = ink;
       disc(x, Math.max(1, r0 * 0.32));
       g.fill();
       continue;
@@ -142,7 +134,7 @@ export function dock() {
       g.fill();
       g.globalAlpha = t == "H" || t == "M" || wk ? 0.55 : 0.18;
       g.lineWidth = 1;
-      g.strokeStyle = wk ? ink : pal.d || cap ? "#fff" : ink;
+      g.strokeStyle = !wk && pal.dark ? "#fff" : ink;
       g.stroke();
     } else {
       g.globalAlpha = 0.9;
@@ -152,7 +144,7 @@ export function dock() {
     }
     if (!wk && d.pit.includes(l - 1)) {
       g.globalAlpha = 0.8;
-      g.fillStyle = edge;
+      g.fillStyle = ink;
       g.fillRect((x + X(l - 1)) / 2 - 0.75, y - 9, 1.5, 18);
     }
   } // a thin bar where the driver stopped for tyres

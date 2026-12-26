@@ -1,7 +1,4 @@
-/* The look of the page: one sentence, words for controls, paint by chapter; the list, the picture and the bar of laps share one grid.
-   There are no colours here. draw/paint.ts works them out and draw/world.ts writes one [data-p] rule for every paint that is worn:
-   --k ink, --g ground, --sig highlight on the ground; --s --s2 --s3 --ln surfaces and lines of a panel, --i --i2 --i3 its words,
-   --a --at a button on it, --pb --pt a button on the ground, --dim how faint small words may be here. */
+/* The look of the page: one sentence, words for controls; the list, the picture and the bar of laps share one grid. */
 @font-face {
   font-family: "Science Gothic";
   font-weight: 100 900;
@@ -18,6 +15,46 @@
   src: url("@fontsource-variable/google-sans-flex/files/google-sans-flex-latin-wdth-normal.woff2")
     format("woff2-variations");
 }
+/* The two looks. Every part of the page wears one of them through data-look, so that a change can run over the page (zones in
+   draw/world.ts). The pictures have the same colours in draw/paint.ts, and paint.test.ts compares the two. */
+[data-look] {
+  --a: #b8e62e; /* a button on a panel, and the words on it */
+  --at: #121900;
+}
+[data-look="light"] {
+  color-scheme: light;
+  --g: #efece4; /* the ground, the ink on it, the highlight, and the highlight for small words */
+  --k: #14201b;
+  --sig: #749300;
+  --hot: #5b7400;
+  --pb: #14201b; /* a button on the ground, and the words on it */
+  --pt: #fffdf8;
+  --s: #121b17; /* a panel; raised and pressed; its lines and its edge */
+  --s2: #1c2722;
+  --s3: #2c3933;
+  --ln: #27342e;
+  --edge: #0000;
+  --i: #f4f3ec; /* words on a panel: strong, quiet, faint */
+  --i2: #aab6af;
+  --i3: #697870;
+}
+[data-look="dark"] {
+  color-scheme: dark;
+  --g: #0e1110;
+  --k: #eef1ec;
+  --sig: #b8e62e;
+  --hot: #b8e62e;
+  --pb: #b8e62e;
+  --pt: #121900;
+  --s: #1a1d1c;
+  --s2: #232625;
+  --s3: #303433;
+  --ln: #2a2e2c;
+  --edge: #2a2e2c;
+  --i: #eef1ec;
+  --i2: #a6a9a5;
+  --i3: #626e6a;
+}
 * {
   box-sizing: border-box;
   min-width: 0;
@@ -30,7 +67,6 @@ body {
   margin: 0;
   background: var(--g);
   color: var(--k);
-  color-scheme: var(--cs);
   font:
     500 15px/1.35 "Google Sans Flex",
     system-ui,
@@ -145,7 +181,7 @@ b {
   background: var(--s);
   color: var(--i);
   border-radius: 16px;
-  color-scheme: var(--pcs);
+  color-scheme: dark;
   box-shadow: 0 0 0 1px var(--edge);
 }
 
@@ -386,7 +422,7 @@ b {
 }
 #tc {
   grid-area: 3/1;
-  opacity: max(0.72, var(--dim));
+  opacity: 0.72;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -447,7 +483,7 @@ b {
 }
 #tower .n {
   text-align: right;
-  opacity: max(0.66, var(--dim));
+  opacity: 0.66;
   font-size: 0.92em;
 }
 #tower .c {
@@ -464,13 +500,12 @@ b {
 }
 #tower .v {
   font-weight: 560;
-  opacity: max(0.86, var(--dim));
+  opacity: 0.86;
 }
 #tower .hot {
   color: var(--hot);
   opacity: 1;
   font-weight: 760;
-  text-decoration: var(--hu) 2px;
 }
 #tower [aria-pressed="true"] {
   background: var(--k) !important;
@@ -661,7 +696,7 @@ b {
 }
 .gd .seg > span {
   color: var(--k);
-  opacity: max(0.8, var(--dim));
+  opacity: 0.8;
 }
 :is(.gd .seg, .seg.gd) button:hover {
   background: color-mix(in oklab, var(--k), #0000 86%);
@@ -955,8 +990,7 @@ option {
   pointer-events: none;
   overflow: hidden;
 }
-.lb,
-.tag {
+.lb {
   position: absolute;
   left: 0;
   top: 0;
@@ -978,14 +1012,11 @@ option {
     0 0 3px var(--g),
     0 1px 2px var(--g);
 }
-.lb.big {
-  font-size: 17px;
-}
 .lb.nb {
   font:
     560 13.5px/1 "Google Sans Flex",
     sans-serif;
-  opacity: max(0.86, var(--dim));
+  opacity: 0.86;
   pointer-events: none;
 }
 .lb.h1 {
@@ -1004,7 +1035,7 @@ option {
   font:
     560 13.5px/1 "Google Sans Flex",
     sans-serif;
-  opacity: max(0.7, var(--dim));
+  opacity: 0.7;
   pointer-events: none;
 }
 .lb.ax:after {
@@ -1021,52 +1052,6 @@ option {
 }
 .lb:hover {
   text-decoration: underline 2px;
-}
-.tag:before {
-  content: "";
-  position: absolute;
-  left: -1px;
-  bottom: 0;
-  width: 2px;
-  height: var(--l, 26px);
-  background: var(--k);
-}
-.tag:after {
-  content: "";
-  position: absolute;
-  left: -5px;
-  top: -5px;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--t, var(--sig));
-  border: 2px solid var(--k);
-}
-.tag b {
-  position: absolute;
-  bottom: var(--l, 26px);
-  left: 0;
-  translate: var(--x, -50%) 0;
-  background: var(--k);
-  color: var(--g);
-  font:
-    680 14.5px/1 "Google Sans Flex",
-    sans-serif;
-  padding: 7px 10px;
-  border-radius: 6px;
-}
-.tag.dn:before {
-  bottom: auto;
-  top: 0;
-}
-.tag.dn b {
-  bottom: auto;
-  top: var(--l, 26px);
-}
-.tag.q b {
-  background: var(--g);
-  color: var(--k);
-  box-shadow: inset 0 0 0 2px var(--k);
 }
 #dot {
   position: fixed;
@@ -1341,7 +1326,7 @@ button.row:hover {
 }
 #clock span {
   font-size: 14px;
-  opacity: max(0.76, var(--dim));
+  opacity: 0.76;
 }
 #clock i {
   font-style: normal;
@@ -1450,7 +1435,7 @@ button.row:hover {
 .gd .sl > span,
 .gd .dd > span {
   color: var(--k);
-  opacity: max(0.8, var(--dim));
+  opacity: 0.8;
 }
 .gd .sl input {
   background-image: radial-gradient(circle, var(--k) 2px, #0000 2.7px);
@@ -1608,7 +1593,7 @@ dialog::backdrop {
   font:
     560 15px/1 "Google Sans Flex",
     sans-serif;
-  opacity: max(0.8, var(--dim));
+  opacity: 0.8;
 }
 #rl button:hover,
 #rl button:focus-visible {
@@ -1932,64 +1917,6 @@ kbd {
   background: var(--at);
 }
 
-/* ---------- the colours: a panel at the side, so that the app it changes stays in sight */
-#studio {
-  grid-area: 3/3/6/4;
-  overflow: hidden auto;
-  padding: 10px 15px 0 16px;
-  scrollbar-width: thin;
-  scrollbar-color: var(--i3) #0000;
-  pointer-events: auto;
-  user-select: none;
-}
-#studio[hidden] {
-  display: none;
-}
-#app[data-studio] {
-  grid-template-columns: var(--tw, 178px) minmax(0, 1fr) 372px !important;
-}
-#app[data-studio] #sc {
-  grid-area: 3/2/4/3;
-}
-#app[data-studio][data-mode="both"] #sheet {
-  display: none;
-}
-#app[data-studio] #four {
-  grid-area: 4/1/5/3;
-}
-#studio header {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  margin: 0 -6px 6px 0;
-}
-#studio h2 {
-  flex: 1;
-  font-size: 22px;
-  font-weight: 840;
-  font-stretch: 88%;
-}
-#studio h3 {
-  font-size: 15.5px;
-  font-weight: 740;
-  font-stretch: 86%;
-  margin: 11px 0 4px;
-  display: flex;
-  align-items: baseline;
-  gap: 9px;
-}
-#studio h3 small {
-  font:
-    560 14.5px/1 "Google Sans Flex",
-    sans-serif;
-  color: var(--i2);
-}
-#studio .seg button {
-  height: 28px;
-  padding: 0 9px;
-}
-#studio .ib:hover,
-#wall .ib:hover,
 #set .ib:hover {
   background: var(--s3);
 }
@@ -2012,380 +1939,6 @@ kbd {
 }
 .tb[aria-pressed="true"] {
   background: var(--s3);
-}
-.sets {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-  padding: 3px 0;
-}
-#studio .sets {
-  gap: 6px;
-  flex-wrap: nowrap;
-}
-#studio .dc {
-  flex: 0 1 26px;
-  height: auto;
-  aspect-ratio: 1;
-}
-.dc {
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  box-shadow: 0 0 0 1px color-mix(in oklab, var(--i), #0000 66%);
-  transition: transform 0.15s;
-}
-.dc:hover {
-  transform: scale(1.14);
-}
-.dc[aria-pressed="true"] {
-  box-shadow:
-    0 0 0 2px var(--s),
-    0 0 0 4px var(--i);
-}
-.rw {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  height: 29px;
-}
-.rw > span {
-  width: 38px;
-  flex: none;
-  font-size: 14px;
-  color: var(--i2);
-}
-.sq {
-  position: relative;
-  aspect-ratio: 1;
-  flex: 0 1 22px;
-  border-radius: 50%;
-  background: radial-gradient(circle, var(--d) 3.6px, #0000 4.4px), var(--c);
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--i), #0000 70%);
-  transition: transform 0.15s;
-}
-.sq:hover {
-  transform: scale(1.18);
-}
-.sq input,
-.own input,
-.tm_ input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-.sq:has(:checked) {
-  box-shadow:
-    0 0 0 2px var(--s),
-    0 0 0 4px var(--i);
-}
-:is(.sq, .own, .tm_):has(:focus-visible) {
-  outline: 3px solid var(--a);
-  outline-offset: 4px;
-}
-.sq.no {
-  background: linear-gradient(135deg, #0000 46%, var(--i) 46% 54%, #0000 54%);
-  box-shadow: inset 0 0 0 1.5px var(--i2);
-}
-.sq.no:has(:checked) {
-  box-shadow:
-    inset 0 0 0 1.5px var(--i2),
-    0 0 0 2px var(--s),
-    0 0 0 4px var(--i);
-}
-.own {
-  position: relative;
-  width: 44px;
-  height: 24px;
-  flex: none;
-  border-radius: 12px;
-  background: var(--c);
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--i), #0000 60%);
-}
-.own:hover {
-  box-shadow: inset 0 0 0 2px var(--i);
-}
-.hx {
-  width: 86px;
-  height: 28px;
-  margin-left: 6px;
-  border: 0;
-  border-radius: 7px;
-  background: var(--s3);
-  color: var(--i);
-  padding: 0 9px;
-  font:
-    600 14.5px/1 "Google Sans Flex",
-    sans-serif;
-}
-.tm_ {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  height: 28px;
-  margin-left: 8px;
-  padding: 0 9px;
-  border-radius: 14px;
-  font-size: 14px;
-  white-space: nowrap;
-  background: var(--s2);
-}
-.tm_:hover {
-  background: var(--s3);
-}
-.tm_ i {
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-}
-.tm_:has(:checked) {
-  background: var(--i);
-  color: var(--s);
-}
-.swr {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin-top: 11px;
-  font-size: 14px;
-  color: var(--i2);
-  line-height: 1.3;
-}
-.swr span {
-  flex: 1;
-}
-.swr b {
-  display: block;
-  font-size: 15.5px;
-  font-weight: 740;
-  color: var(--i);
-}
-#studio .ok {
-  margin: 10px 0 0;
-  font-size: 14px;
-  color: var(--i2);
-  line-height: 1.35;
-}
-#studio .ok b {
-  color: var(--i);
-  font-size: 15px;
-  font-stretch: 84%;
-}
-#cp {
-  width: 100%;
-  margin-top: 8px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--s2);
-  color: var(--i);
-  font:
-    14px/1.4 "Google Sans Flex",
-    sans-serif;
-  padding: 8px 10px;
-  resize: none;
-  user-select: text;
-}
-#cp[hidden] {
-  display: none;
-}
-#studio footer {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  position: sticky;
-  bottom: 0;
-  background: var(--s);
-  margin-top: 8px;
-  padding: 6px 0 15px;
-}
-#studio .btn {
-  padding: 11px 14px;
-  margin-right: auto;
-  white-space: nowrap;
-}
-#wall {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  background: var(--s);
-  color: var(--i);
-  color-scheme: var(--pcs);
-  overflow: auto;
-  padding: 0 3vw 40px;
-}
-#wall > header {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  background: var(--s);
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 22px;
-  padding: 16px 0 10px;
-  border-bottom: 1px solid var(--ln);
-}
-#wall h2 {
-  font-size: 30px;
-  font-weight: 860;
-  font-stretch: 84%;
-}
-#wt {
-  display: flex;
-  gap: 2px;
-}
-#wt button {
-  height: 34px;
-  padding: 0 11px;
-  border-radius: 8px;
-  font:
-    640 15.5px/1 "Science Gothic",
-    sans-serif;
-  font-stretch: 82%;
-}
-#wt button:hover {
-  background: var(--s2);
-}
-#wt [aria-pressed="true"] {
-  background: var(--i);
-  color: var(--s);
-}
-#wa_ {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  justify-content: flex-end;
-  font-size: 14.5px;
-  color: var(--i2);
-}
-#wa_ span {
-  margin-right: 6px;
-}
-#wall h3 {
-  font-size: 20px;
-  font-weight: 800;
-  font-stretch: 86%;
-  margin: 20px 0 10px;
-}
-.tiles {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(212px, 1fr));
-  gap: 18px 16px;
-}
-.tw {
-  display: block;
-  width: 100%;
-  overflow: hidden;
-  border-radius: 11px;
-  background: var(--g);
-  color: var(--k);
-  text-align: left;
-  box-shadow: 0 0 0 1px color-mix(in oklab, var(--k), var(--g) 72%);
-  transition:
-    transform 0.16s,
-    box-shadow 0.16s;
-}
-.tw:hover {
-  transform: translateY(-3px);
-}
-.tw[aria-current] {
-  outline: 3px solid;
-  outline-color: color-mix(in oklab, currentColor, #0000 0%);
-  outline-offset: 3px;
-}
-.ts {
-  display: block;
-  font:
-    840 16px/1 "Science Gothic",
-    sans-serif;
-  font-stretch: 50%;
-  padding: 11px 11px 5px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.tw canvas {
-  display: block;
-  width: 100%;
-}
-.tp {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  background: var(--s);
-  color: var(--i);
-  padding: 6px 7px 6px 11px;
-  font-size: 13.5px;
-  box-shadow: 0 -1px 0 var(--edge);
-}
-.tp em {
-  flex: 1;
-  font-style: normal;
-}
-.tp i {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-}
-.tp u {
-  text-decoration: none;
-  background: var(--a);
-  color: var(--at);
-  border-radius: 6px;
-  padding: 4px 9px;
-  font:
-    760 13px/1 "Science Gothic",
-    sans-serif;
-  font-stretch: 84%;
-  margin-left: 4px;
-}
-.tile p {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  font-size: 14px;
-  color: var(--i2);
-  padding: 5px 0 0 3px;
-}
-.tile p b {
-  color: var(--i);
-  font-size: 15.5px;
-  font-weight: 720;
-}
-.tile p span {
-  flex: 1;
-}
-.hb {
-  width: 32px;
-  height: 30px;
-  display: grid;
-  place-items: center;
-  border-radius: 8px;
-}
-.hb:hover {
-  background: var(--s2);
-}
-.hb svg {
-  width: 20px;
-  height: 20px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-}
-.hb[aria-pressed="true"] svg {
-  fill: var(--a);
-  stroke: var(--a);
-}
-.none {
-  color: var(--i2);
-  font-size: 16px;
 }
 /* ---------- the pit wall beside the replay, and the full timing board */
 .cond {
@@ -2533,7 +2086,7 @@ kbd {
 #first p {
   font-size: 17px;
   max-width: 58ch;
-  opacity: max(0.86, var(--dim));
+  opacity: 0.86;
 }
 #first footer {
   display: flex;
@@ -2608,7 +2161,7 @@ kbd {
 .ch span {
   font-size: 15px;
   line-height: 1.35;
-  opacity: max(0.86, var(--dim));
+  opacity: 0.86;
 }
 .three {
   display: grid;
@@ -2632,19 +2185,6 @@ kbd {
 }
 #first .tb:hover {
   background: color-mix(in oklab, var(--k), #0000 88%);
-}
-#first .sets {
-  gap: 10px;
-}
-#first .dc {
-  width: 38px;
-  height: 38px;
-  box-shadow: 0 0 0 1px color-mix(in oklab, var(--k), #0000 60%);
-}
-#first .dc[aria-pressed="true"] {
-  box-shadow:
-    0 0 0 3px var(--g),
-    0 0 0 6px var(--k);
 }
 /* a window of its own shows one view and follows the main one: no bar, no bar of laps */
 .solo #app {
@@ -2768,21 +2308,6 @@ kbd {
   }
   .ib {
     width: 32px;
-  }
-  #app[data-studio] {
-    grid-template-columns: var(--tw, 178px) minmax(0, 1fr) 366px !important;
-  }
-  #studio footer {
-    gap: 1px;
-  }
-  #studio footer .tb {
-    padding: 0 7px;
-  }
-  #studio .btn {
-    padding: 11px 10px;
-  }
-  .rw {
-    gap: 1.5px;
   }
   .dots i {
     width: 156px;

@@ -1,5 +1,4 @@
 /* The start. Every lamp is one real step, and the app is already on the page behind them. */
-import * as studio from "./ui/studio";
 import * as world from "./draw/world";
 import { R, S, calm } from "./race/engine";
 import { SCR } from "./views";
@@ -7,6 +6,7 @@ import { $, $$ } from "./views/parts";
 import { play } from "./ui/dock";
 import { app, head, line, nav, now, sheet, toast, tower } from "./ui/dom";
 import * as first from "./ui/first";
+import { LOOK, paintOf } from "./ui/look";
 import { fit, fitNav, go, place, show, slow } from "./ui/page";
 import { lists, look, newest, open } from "./ui/session";
 import { restore } from "./ui/settings";
@@ -39,11 +39,11 @@ async function start() {
     document.title = `${SCR[SOLO].n} · Racecraft`;
   }
   restore();
-  world.paint(studio.look(0), true);
+  world.paint(paintOf(LOOK.dark), true);
   world.start();
   world.zones([
-    document.body,
-    ..."#studio #wall #toast #first #race #tools #tc #sc #pick .duel.l .duel.r #cam #nowl #four #go #dock #tags #dot #shelf #find #set"
+    document.documentElement,
+    ..."#toast #first #race #tools #tc #sc #pick .duel.l .duel.r #cam #nowl #four #go #dock #tags #dot #shelf #find #set"
       .split(" ")
       .map(s => $(s)!),
     nav,
@@ -52,7 +52,6 @@ async function start() {
     sheet,
     line,
   ]);
-  studio.draw();
   play(false);
   place(true);
   fitNav();
