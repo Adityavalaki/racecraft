@@ -1,4 +1,5 @@
 import type { Replay, ReplayDriver } from "../api";
+import type { Answers } from "../race/answers";
 
 /** A car that drove `laps` laps of `pace` seconds each, on softs, from lap 1 at 0 s. */
 export function car(code: string, grid: number | null, pace: number, laps: number, more: Partial<ReplayDriver> = {}): ReplayDriver {
@@ -27,3 +28,36 @@ export function replay(drivers: ReplayDriver[], more: Partial<Replay> = {}): Rep
     ...more,
   };
 }
+
+/** What the season can say after a single round, with everything that can be unknown left out. */
+export const FIRST_ROUND: Partial<Answers> = {
+  win: [{ lap: 0, cars: { AAA: [[2, 4], 3, "MEDIUM", false, 0, [3, 1, 0, 0, 2]] } }],
+  pred: [["AAA", 0.6, 0.9, 1, 1.4, 1, 1, 3, [0.6, 0.4]], ["BBB", 0.4, 0.9, 1, 1.6, 1, 2, 3, [0.4, 0.6]]],
+  stand: [["AAA", "Test Aaa", "Team AAA", "#ff8000", 25, 1, 1, [25]], ["XXX", "Somebody Else", "", "#8a8f98", 0, 0, 0, [0]]],
+  cons: [["Team AAA", "#ff8000", 25, 1]],
+  rounds: ["Test"],
+  tpts: { "Team AAA": [25] },
+  title: [["AAA", 1, 400]],
+  crews: [["Team AAA", "#ff8000", 2.5, 2.5, 2.5, [2.5]]],
+  mates: [["Team AAA", "#ff8000", ["AAA", "XXX"], [0, 0], null, [0, 0], null, [0, 0], [25, 0], [null]]],
+  starts: [["AAA", "#ff8000", 0, 0, 1, 0]],
+  quali: [["AAA", "#ff8000", 1, 88, 87.9, 0.1, [22, 44, 22], [0, 0.1, 0]], ["BBB", "#ff8000", null, null, null, null, null, null]],
+  review: [["AAA", "#ff8000", "1", 0, 0, [], 0]],
+  deg: { SOFT: [0, 0.1] },
+  pitloss: 20,
+  sets: { AAA: { SOFT: [1, []] } },
+};
+
+/** Kinds of sessions that every screen and every picture has to stand. */
+export const SESSIONS: Record<string, Parameters<typeof replay>> = {
+  "an ordinary race": [[
+    car("AAA", 1, 90, 12, { pit: [4], tyre: "SSSSMMMMMMMM" }), car("BBB", 2, 91, 12), car("CCC", 3, 92, 5, { status: "Retired" }),
+    car("DDD", null, 95, 11, { status: "Lapped", trace: null }),
+  ], { weather: [[0, 20, 30, 50, 2, 0]], yellow: [[100, 130, 2, [1]]], neutral: [[300, 400, "sc"]], overtake: [[180, 1]] }],
+  "a race with a car that never started, and nothing else known": [[
+    car("AAA", 1, 90, 3), car("BBB", 2, 91, 0, { status: "Did not start", trace: null }),
+  ], { corners: [] }],
+  "a qualifying": [[
+    car("AAA", null, 90, 4), car("BBB", null, 91, 3, { time: [null, 88, null] }), car("CCC", null, 92, 0, { status: "" }),
+  ], { session_key: "2026_20_Q", session: { year: 2026, round: 20, event_name: "Test Grand Prix", session_name: "Qualifying", location: "Testville", date_utc: null } }],
+};
