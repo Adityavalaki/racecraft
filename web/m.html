@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Racecraft</title>
+    <link rel="stylesheet" href="/src/ui/page.css" />
+    <!-- the ground colour of the last time, before anything is painted -->
+    <script src="/assets/ground.js"></script>
+  </head>
+  <body>
+    <canvas id="gl" aria-hidden="true"></canvas>
+    <div id="tags" aria-hidden="true"></div>
+    <div id="dot" aria-hidden="true"></div>
+    <div id="app" data-mode="model">
+      <header id="bar">
+        <button id="race" aria-haspopup="dialog" title="Choose another race"></button>
+        <nav id="nav" aria-label="Views"></nav>
+        <div id="tools">
+          <button class="ib" id="bf" aria-label="Search" title="Search">
+            <svg viewBox="0 0 24 24">
+              <circle cx="10.5" cy="10.5" r="6.5" />
+              <path d="M15.500 15.500L21 21" />
+            </svg></button
+          ><button class="ib" id="bh" aria-pressed="false" aria-label="Hide results" title="Hide results">
+            <svg viewBox="0 0 24 24"><path d="M3 12s3.500-6 9-6 9 6 9 6-3.500 6-9 6-9-6-9-6zM4 20L20 4" /></svg></button
+          ><button class="ib" id="bt" aria-label="Switch to dark"></button
+          ><button
+            class="ib"
+            id="bc"
+            aria-expanded="false"
+            aria-controls="studio"
+            aria-label="Colours"
+            title="Colours (C)"
+          >
+            <svg viewBox="0 0 24 24">
+              <path
+                d="M12 3a9 9 0 1 0 0 18c1.600 0 2.200-1 2.200-2 0-1.700-1.400-1.900-1.400-3.200 0-1 .8-1.600 1.900-1.600h2.500A3.900 3.900 0 0 0 21 10.400C20.600 6.200 16.800 3 12 3z"
+              />
+              <circle cx="7.800" cy="11.500" r=".9" />
+              <circle cx="11" cy="7.500" r=".9" />
+              <circle cx="15.800" cy="8.700" r=".9" />
+            </svg></button
+          ><button class="ib" id="bs" aria-haspopup="dialog" aria-label="Settings" title="Settings">
+            <svg viewBox="0 0 24 24">
+              <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+              <circle cx="15" cy="7" r="2.200" />
+              <circle cx="9" cy="17" r="2.200" />
+            </svg>
+          </button>
+        </div>
+      </header>
+      <h1 id="head"></h1>
+      <p id="tc"></p>
+      <div id="sc">
+        <p></p>
+        <div id="pick" class="gd"></div>
+        <div id="lay" class="seg gd" role="group" aria-label="Show">
+          <button data-l="model">Picture</button><button data-l="both">Both</button
+          ><button data-l="figures">Numbers</button><button data-l="four">Four</button
+          ><button class="ib" id="ow" hidden aria-label="Open in its own window" title="Open in its own window">
+            <svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-8 8M10 5H5v14h14v-5" /></svg>
+          </button>
+        </div>
+      </div>
+      <ol id="tower" aria-label="Drivers"></ol>
+      <section id="stage" aria-label="Picture">
+        <i id="nowl"></i>
+        <div class="duel l"></div>
+        <div class="duel r"></div>
+        <div id="cam" class="gd"></div>
+      </section>
+      <section id="sheet" class="card">
+        <div class="ct"></div>
+        <div class="fig"></div>
+      </section>
+      <section id="four" aria-label="Four panels"></section>
+      <aside id="studio" class="card" aria-label="Colours" hidden></aside>
+      <footer id="dock">
+        <div id="go">
+          <button id="play" class="btn"></button
+          ><button
+            class="ib"
+            id="nm"
+            title="Skip to the next thing that happens"
+            aria-label="Skip to the next thing that happens"
+          >
+            <svg viewBox="0 0 24 24"><path d="M16 5h3v14h-3zM4 5v14l11-7z" /></svg>
+          </button>
+          <div id="clock"><b></b><span></span></div>
+        </div>
+        <div id="line">
+          <input type="range" id="seek" min="0" step="5" aria-label="Race time" /><canvas></canvas><i id="ph"></i>
+          <div id="tip"></div>
+          <select id="rate" aria-label="Replay speed">
+            <option value="1">1×</option>
+            <option value="2">2×</option>
+            <option value="5">5×</option>
+            <option value="10">10×</option>
+            <option value="30">30×</option></select
+          ><button id="wx"></button>
+        </div>
+      </footer>
+    </div>
+    <div id="lights" aria-hidden="true">
+      <div><i></i><i></i><i></i><i></i><i></i></div>
+      <p></p>
+    </div>
+    <dialog id="shelf" aria-label="Choose a race">
+      <h2>Pick a race</h2>
+      <div class="lo">
+        <p id="rd"></p>
+        <div id="ss" role="group" aria-label="Sessions"></div>
+        <p id="rn" aria-live="polite"></p>
+      </div>
+      <div id="yr" role="group" aria-label="Season"></div>
+      <button class="ib x" aria-label="Close">
+        <svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19" /></svg>
+      </button>
+      <div id="rl"></div>
+    </dialog>
+    <dialog id="find" class="card pop" aria-label="Search">
+      <form method="dialog">
+        <input
+          type="text"
+          id="fq"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="A driver, a view, or lap 44"
+          aria-label="Search"
+        />
+        <div id="res" aria-live="polite"></div>
+      </form>
+    </dialog>
+    <div id="who" class="card pop" popover role="listbox" aria-label="Choose a driver"></div>
+    <dialog id="set" class="card pop" aria-label="Settings"></dialog>
+    <dialog id="wall" aria-label="Every colour at once">
+      <header>
+        <h2>See them all</h2>
+        <div id="wt" role="group" aria-label="What to show"></div>
+        <div id="wa_" role="radiogroup" aria-label="Highlight"></div>
+        <button class="ib x" aria-label="Close">
+          <svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19" /></svg>
+        </button>
+      </header>
+      <div id="tl"></div>
+    </dialog>
+    <dialog id="first" aria-label="First start"></dialog>
+    <div id="toast" popover="manual" role="status"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

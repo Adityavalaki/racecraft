@@ -1,0 +1,388 @@
+/* The page as a whole: where everything stands, what happens when another screen, driver or colour is chosen, and the clock, which asks
+   for the next frame only while something moves. */
+import * as FO from "../draw/forms";
+import * as world from "../draw/world";
+import { BY, D, N, O, R, S, TE, V, clamp, clock, doneLap, lap, rank } from "../race/engine";
+import { GROUPS, SCR } from "../views";
+import { $, $$, dress } from "../views/parts";
+import { bar, dock, icon, play, runEvents, runSeason, seasonOn, until } from "./dock";
+import { app, line, nav, now, set, stage, toast, tower } from "./dom";
+import { refit, sentence, spoken } from "./head";
+import { sky } from "./keys";
+import { LIST, caption, order_, rows } from "./list";
+import { choose, controls, figure, figureLive, forgetScale, mapLive, panels, scale, shut } from "./panel";
+import { look, side } from "./studio";
+import { keep } from "./store";
+import { duel, free, live, point, tags, tagsOff } from "./stage";
+import { LAY, P, VIEW, fk, form, mode, part, rounds, weekends } from "./view";
+import { tell } from "./windows";
+
+/* ---------- the bar: the names stretch or squeeze to fill exactly the room there is */
+nav.innerHTML = GROUPS.map(g =>
+  g[1].map(k => `<button data-go="${k}" title="${g[0]}">${SCR[k].n}</button>`).join(""),
+).join("<i></i>");
+export function fitNav() {
+  const c = nav.cloneNode(true) as HTMLElement;
+  c.id = "nav";
+  c.className = "m";
+  Object.assign(c.style, { position: "absolute", visibility: "hidden", width: "max-content", flex: "none" });
+  nav.parentElement!.append(c);
+  const at = (f: number, s: number) => {
+      c.style.setProperty("--nf", f + "px");
+      c.style.setProperty("--ns", String(s));
+      return c.getBoundingClientRect().width + 15 * (innerWidth > 1200 ? 9 : 5);
+    },
+    w = nav.clientWidth;
+  let f = 17;
+  for (; f > 13; f -= 0.5) if (at(f, 50) < w) break;
+  const a = at(f, 50),
+    b = at(f, 100),
+    s = clamp(50 + ((w - a) / (b - a)) * 50, 50, 96);
+  c.remove();
+  nav.style.setProperty("--nf", f + "px");
+  nav.style.setProperty("--ns", s.toFixed(1));
+  const o = $("[aria-current]", nav);
+  if (o) nav.scrollLeft = o.offsetLeft - nav.offsetLeft - (w - o.offsetWidth) / 2;
+}
+
+/* ---------- where everything stands. The picture, the list and the bar of laps share one grid, in pixels */
+export function place(jump = false) {
+  const v = VIEW[S.cur],
+    m = mode(),
+    w = innerWidth,
+    cars = D.length || 20;
+  app.dataset.mode = m;
+  app.dataset.m = S.cur;
+  app.style.setProperty("--rows", String(cars + 1));
+  const wide = v.wide && m == "model" && w > 819 && !("studio" in app.dataset);
+  wide ? (app.dataset.wide = ["g", "s", "t"][V.timing[0]]) : delete app.dataset.wide;
+  app.style.setProperty("--tw", wide ? (w > 1180 ? 418 : 350) + "px" : "");
+  app.style.setProperty("--sh", Math.round(Math.min(v.w || 480, (w - (w > 1180 ? 250 : 200)) * 0.56)) + "px");
+  if (m == "four" && !$(".pn")) panels();
+  const r = stage.getBoundingClientRect(),
+    q = line.getBoundingClientRect(),
+    t = tower.getBoundingClientRect(),
+    h = r.height || t.height || q.height,
+    wd = r.width || q.width;
+  if (!wd) return;
+  const mr = wd > 900 ? 112 : wd > 420 ? 88 : 68;
+  Object.assign(FO.GEO, { w: wd, h: h || 400, rh: (h || 400) / cars, x0: wd > 420 ? 46 : 12, x1: wd - mr });
+  tower.style.setProperty("--rh", (t.height || h) / cars + "px");
+  tower.style.setProperty("--rf", clamp(((t.height || h) / cars) * 0.56, 13, 15.5).toFixed(1) + "px");
+  const on = r.width ? r : q,
+    side = S.cur == "replay" && m == "model" ? 30 : 0; // the words at its corners need some room
+  P.box = { left: on.left + side, top: on.top, width: on.width - 2 * side, height: on.height };
+  world.stage(P.box, jump);
+  bar();
+}
+
+/* ---------- another screen, layout, driver or colour */
+export function go(k: string, first = false) {
+  if (!VIEW[k]) return;
+  const was = S.cur;
+  S.cur = k;
+  P.four = false;
+  $$("button", nav).forEach(b =>
+    b.dataset.go == k ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"),
+  );
+  fitNav();
+  place();
+  colour();
+  controls();
+  $("#sheet")!.setAttribute("aria-label", SCR[fk()].n);
+  spoken(true);
+  sg = "";
+  slow();
+  show();
+  figure(k != was || first);
+}
+export function layout(l: string) {
+  P.four = l == "four";
+  if (P.four) panels();
+  else LAY[S.cur] = l as (typeof LAY)[string];
+  place();
+  colour();
+  controls();
+  sg = "";
+  slow();
+  show();
+  figure(true);
+}
+/** The picture that belongs here flies in. */
+export function show() {
+  if (!world.ok || !R) return;
+  world.dirty();
+  order_();
+  if (form() == "road") FO.fitTime();
+  world.to(form());
+  sg = sig();
+  point(-1);
+  tagsOff();
+  wake();
+}
+/** Another driver to follow, or to compare with. If it is the other one of the two already, they swap. */
+export function follow(c: string, rival = false) {
+  const k = rival ? "riv" : "sel",
+    o = rival ? "sel" : "riv";
+  if (!BY[c] || S[k] == c) return;
+  if (S[o] == c) S[o] = S[k];
+  S[k] = c;
+  followed();
+}
+/** The season's screens show the team of the driver you follow. */
+export function teams() {
+  const m = R.mates.findIndex(q => q[2].includes(S.sel)),
+    c = R.crews.findIndex(q => q[0] == BY[S.sel].team);
+  if (m >= 0) V.mates[0] = m;
+  if (V.crews[0] && c >= 0) V.crews[0] = c + 1;
+}
+export function followed() {
+  teams();
+  keep({ sel: S.sel, riv: S.riv });
+  if (side().ac == "team") colour();
+  world.line(BY[S.sel]);
+  controls();
+  caption();
+  order_();
+  slow();
+  figure();
+  bar();
+  wake();
+  tell();
+}
+/** The paint of the part you are in. It runs over the page as a wave, unless a colour is being dragged: then it is there at once. */
+export function colour(live = false) {
+  const p = look(P.shelf ? -1 : part());
+  dress(p);
+  world.paint(p, live);
+  bar();
+  wake();
+  tell();
+}
+export function recolour(live = false) {
+  colour(live);
+  sg = "";
+  forgetScale();
+  slow();
+  figure();
+  tagsOff();
+}
+/** Before the flag the standings after this very race would give the result away. */
+export const veil = () => {
+  if (FO.hidden() && V.standings[0] == rounds() && rounds() > 1) V.standings[0]--;
+};
+export function hide() {
+  S.hide = !S.hide;
+  $("#bh")!.setAttribute("aria-pressed", String(S.hide));
+  if (!R) return;
+  veil();
+  world.L.hide = +FO.hidden();
+  world.dirty();
+  bar();
+  sg = "";
+  slow();
+  figure();
+  wake();
+}
+$("#bh")!.onclick = hide;
+
+/* ---------- what the picture on the page depends on. When this changes, everything slides to its new place */
+let sg = "",
+  redoAt = 0;
+/** The picture is worked out again at the next look. */
+export const stale = () => (sg = "");
+/** what the picture on the page was made for */
+export const stamp = () => sg;
+const sig = () => {
+  const f = form();
+  return [
+    f,
+    ...(/track|shelf|blank/.test(f) ? [] : [S.sel, S.riv]),
+    FO.GEO.w | 0,
+    FO.GEO.h | 0,
+    world.pal().n,
+    FO.hidden(),
+    ...(/tyres|stops|cases|road|crews|braid/.test(f) ? [LIST.map(d => d.c).join("")] : []),
+    ...(f == "stops"
+      ? [lap()]
+      : f == "cases"
+        ? [FO.LOOKED.filter(q => q.t <= S.t).length]
+        : f == "road"
+          ? [O.reduce((a, o) => a + doneLap(o), 0), FO.TIME.k]
+          : f == "season"
+            ? [V.standings[0], V.standings[1] == 1]
+            : f == "crews"
+              ? V.crews
+              : f == "braid"
+                ? [V.mates[0]]
+                : f == "loom"
+                  ? [V.review[1]]
+                  : []),
+  ].join("|");
+};
+function check() {
+  if (!world.ok) return;
+  if (world.next() != form()) return show(); // its answer has come in
+  order_();
+  if (form() == "road") FO.fitTime();
+  const s = sig();
+  if (s == sg || now() - redoAt < (S.rate > 5 ? 700 : 260)) return;
+  sg = s;
+  redoAt = now();
+  world.redo();
+  if (!FO.form(form()).flat) tagsOff();
+  wake();
+}
+
+/* ---------- ten times a second: the words and numbers */
+const clockB = $("#clock b")!,
+  clockS = $("#clock span")!,
+  seekBar = $<HTMLInputElement>("#seek")!;
+export function slow() {
+  if (!R) return;
+  rank();
+  const l = lap(),
+    end = S.t >= TE,
+    k = P.four ? "replay" : S.cur;
+  sentence(spoken() || (shut(k) ? "Results stay hidden until the flag" : SCR[k].say(V[k])));
+  const w = weekends(),
+    v = V.standings[0];
+  set(clockB, "t", w ? `Race ${v}` : end ? "Finished" : R.race ? `Lap ${l}` : clock(S.t));
+  set(
+    clockS,
+    "h",
+    w
+      ? (R.rounds[v - 1] ?? "")
+      : end
+        ? clock(TE)
+        : `of ${R.race ? `${N}<i class="lg">, ${clock(S.t)}</i>` : clock(TE)}`,
+  );
+  seekBar.max = String(w ? rounds() : TE);
+  seekBar.min = w ? "1" : "0";
+  seekBar.step = w ? "1" : "5";
+  seekBar.value = String(w ? v : S.t);
+  set(
+    seekBar,
+    "aria-valuetext",
+    w ? `After ${R.rounds[v - 1] ?? "race " + v}` : (R.race ? `Lap ${l}, ` : "") + clock(S.t),
+  );
+  check();
+  order_();
+  rows();
+  caption();
+  world.L.hide = +FO.hidden();
+  if (S.cur == "replay" && app.dataset.mode == "model") duel();
+  if (S.cur == "replay" && world.ok) scale();
+  free();
+  dock();
+  sky();
+}
+
+/* ---------- one listener for everything that is drawn again and again */
+let ptr = "";
+document.addEventListener("click", e => {
+  const q = (s: string) => (e.target as Element).closest<HTMLElement>(s);
+  let b: HTMLElement | null;
+  if ((b = q("[data-go]"))) go(b.dataset.go!);
+  else if ((b = q("[data-l]"))) layout(b.dataset.l!);
+  else if ((b = q("[data-cv]"))) choose(b.dataset.ck!, +b.dataset.ci!, +b.dataset.cv!);
+  else if (q("[data-show]")) hide();
+  else if ((b = q("[data-c]")) && b.dataset.c && (e.detail == 0 || !b.closest(".fig") || ptr == "touch"))
+    follow(b.dataset.c, e.shiftKey);
+  icon();
+});
+// rows in a figure can be drawn again between press and release, so for a mouse they answer to the press
+document.addEventListener("pointerdown", e => {
+  ptr = e.pointerType;
+  const b = (e.target as Element).closest<HTMLElement>(".fig [data-c]");
+  if (b && ptr != "touch" && e.button == 0) {
+    e.preventDefault();
+    follow(b.dataset.c!, e.shiftKey);
+  }
+});
+document.addEventListener("contextmenu", e => {
+  const b = (e.target as Element).closest<HTMLElement>("[data-c]");
+  if (b?.dataset.c) {
+    e.preventDefault();
+    follow(b.dataset.c, true);
+  }
+});
+
+/* ---------- time */
+let raf = 0,
+  last = 0,
+  acc = 0,
+  drawn = 0,
+  lapWas = -1,
+  busy = true,
+  skip = 0;
+const again = () => {
+  raf = requestAnimationFrame(loop);
+};
+export const wake = () => {
+  if (raf) return;
+  last = 0;
+  again();
+};
+document.addEventListener("visibilitychange", wake);
+function loop(n: number) {
+  raf = 0;
+  const raw = last ? (n - last) / 1000 : 1 / 60;
+  if (!busy && raw < 0.0087 && S.on && !P.scrub && S.rate < 6 && (skip ^= 1)) return again(); // on a 120 or 144 Hz screen the cars move a sixth of a pixel a frame: every second frame looks the same and costs half
+  const dt = Math.min(0.1, raw);
+  last = n;
+  if (document.hidden || P.hold) return;
+  if (!R) {
+    if (world.frame(raw, n)) again(); // only the ground and its colours yet
+    return;
+  }
+  const t0 = S.t;
+  if (S.on && !P.scrub && !P.shelf && !weekends()) {
+    S.t = Math.min(until(), S.t + dt * S.rate);
+    if (S.rate <= 10) runEvents(t0);
+    if (S.t >= until() && !R.live) play(false);
+  }
+  runSeason(dt);
+  acc += dt;
+  const four = app.dataset.mode == "four";
+  if (acc > 0.1) {
+    drawn += acc;
+    acc = 0;
+    slow();
+    const l = lap();
+    if (((four || SCR[fk()].fast) && drawn >= 0.3) || l != lapWas) {
+      drawn = 0;
+      lapWas = l;
+      figure();
+    }
+    figureLive();
+  }
+  if (four) mapLive();
+  live(dt);
+  busy = world.frame(raw, n);
+  tags();
+  if (busy || (S.on && !P.shelf && !weekends()) || seasonOn() || P.scrub || spoken()) again();
+}
+
+/* ---------- the window has another size, or the letters have arrived */
+let sized = 0;
+export const fit = () => {
+  clearTimeout(sized);
+  sized = window.setTimeout(() => {
+    if (P.shelf) return;
+    if (app.dataset.mode == "four") panels();
+    fitNav();
+    place();
+    refit();
+    sg = "";
+    slow();
+    figure();
+    wake();
+  }, 60);
+};
+world.tell.size = fit;
+world.tell.card = () => {
+  place();
+  figure();
+  if (!world.ok) toast("The graphics card stopped. The figures go on without pictures");
+};

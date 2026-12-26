@@ -78,6 +78,7 @@ export interface Row {
   p: number;
 }
 export const $ = <T extends Element = HTMLElement>(s: string, r: ParentNode = document) => r.querySelector<T>(s);
+export const $$ = <T extends Element = HTMLElement>(s: string, r: ParentNode = document) => [...r.querySelectorAll<T>(s)];
 
 export const TY: Record<string, string[]> = {
   S: ["Soft"],
@@ -203,7 +204,11 @@ export const drvDial = (l: string, key: "sel" | "riv"): Dial => ({
   v0: 0,
   words: null,
   get: () => D.findIndex(d => d.c == S[key]),
-  set: v => (S[key] = D[v].c),
+  set: v => {
+    const other = key == "sel" ? "riv" : "sel";
+    if (S[other] == D[v].c) S[other] = S[key]; // the two swap, nobody is compared with himself
+    S[key] = D[v].c;
+  },
   f: v => D[v].sn,
 });
 /** max and v0 can follow the session: laps, drivers, rounds */

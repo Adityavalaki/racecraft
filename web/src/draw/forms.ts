@@ -111,8 +111,9 @@ let RING: number[][] = [], // the circuit as K points: x, height, sideways x, z,
   LTH = 80;
 
 /* what the season's answers add */
+/** points after each round, first is 0: of every driver of the season, by three letters */
+export let SUM: Record<string, number[]> = {};
 let REP: Record<string, Driver> = {}, // one driver of each team stands for it where a line is a team
-  SUM: Record<string, number[]> = {},
   TSUM: Record<string, number[]> = {},
   POINTS = [10, 10],
   rounds = 1;
@@ -122,7 +123,8 @@ let MATE: Mate[] = [];
 export let CREW: typeof R.crews = [];
 export let STOPS: { r: number; v: number; k: number; c: (typeof R.crews)[number] }[] = [];
 const Q0 = -2.2;
-let LOOKED: { t: number; d: Driver; lap: number; k: string }[] = [];
+/** what the stewards looked at: when, whose lap, and which kind of message */
+export let LOOKED: { t: number; d: Driver; lap: number; k: string }[] = [];
 
 /** Points closer together where the road bends. */
 function points() {
@@ -1080,8 +1082,9 @@ export const form = (n: Name): Form => F[n];
 /* ---------- filling a picture in, for the graphics card: place and width, then colour, of every point and every dot */
 const P = new Float32Array(TW * TH * 4),
   C = new Uint8Array(TW * TH * 4),
-  BP = new Float32Array(NB * 4),
   BC = new Uint8Array(NB * 4);
+/** Where every dot of the picture is: x, y, z and radius, 0 for none. */
+export const BP = new Float32Array(NB * 4);
 export function fill(n: Name) {
   const f = form(n),
     { st } = f,
