@@ -378,7 +378,7 @@ _STATUS_RULES = (
     (re.compile(r"\b(?:VIRTUAL SAFETY CAR|VSC) DEPLOYED"), "6"),
     (re.compile(r"\b(?:VIRTUAL SAFETY CAR|VSC) ENDING"), "7"),
     (re.compile(r"SAFETY CAR DEPLOYED"), "4"),
-    (re.compile(r"\bRED FLAG\b"), "5"),
+    (re.compile(r"\bRED FLAG\b(?! INFRINGEMENT)"), "5"),     # that is what a driver is looked at for
     (re.compile(r"\bGREEN LIGHT\b|\bTRACK CLEAR\b"), "1"),
 )
 
@@ -447,14 +447,16 @@ def _deleted_laps(rc: pd.DataFrame, laps: pd.DataFrame, race: bool) -> dict[tupl
     for message in rc.get("message", pd.Series(dtype=object)):
         text = str(message).upper()
         car, lap, quoted = _CAR.search(text), _LAP.search(text), _TIME.search(text)
-        if car is None or lap is None:
+        if car is None or (lap is None and quoted is None):
             continue
-        which = (int(car.group(1)), int(lap.group(1)) - (0 if race else 1))
+        which = (int(car.group(1)), int(lap.group(1)) - (0 if race else 1) if lap else 0)
         if quoted is not None:
             seconds = 60 * int(quoted.group(1)) + float(quoted.group(2))
             timed = laps[(laps["driver_number"] == which[0]) & ((laps["lap_time_s"] - seconds).abs() < 0.0015)]
             if not timed.empty:
                 which = (which[0], int(timed["lap_number"].iloc[0]))
+        if not which[1]:
+            continue
         if "REINSTATED" in text:              # checked first: "...REINSTATED, DELETED IN ERROR"
             out.pop(which, None)
         elif "DELETED" in text:

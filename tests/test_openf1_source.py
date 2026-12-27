@@ -231,6 +231,12 @@ def test_without_a_time_the_lap_number_is_one_ahead_outside_a_race():
     assert list(openf1_source._deleted_laps(rc, LAPS, race=True)) == [(4, 3)]
 
 
+def test_a_deleted_time_is_enough_to_find_its_lap():
+    rc = pd.DataFrame({"message": ["CAR 4 (NOR) TIME 1:38.239 DELETED - TRACK LIMITS AT TURN 16 16:35:36",
+                                   "CAR 4 (NOR) TIME 1:11.111 DELETED - TRACK LIMITS AT TURN 16 16:35:36"]})
+    assert list(openf1_source._deleted_laps(rc, LAPS, race=False)) == [(4, 2)]
+
+
 def test_a_reinstated_lap_is_not_deleted():
     rc = pd.DataFrame({"message": ["CAR 4 (NOR) TIME 1:30.000 DELETED - TRACK LIMITS AT TURN 1 LAP 3 14:00:00",
                                    "CAR 4 (NOR) TIME 1:30.000 LAP 3 REINSTATED, DELETED IN ERROR"]})
@@ -242,6 +248,13 @@ def test_a_virtual_safety_car_is_not_read_as_a_safety_car():
                        "message": ["VIRTUAL SAFETY CAR DEPLOYED", "VIRTUAL SAFETY CAR ENDING",
                                    "GREEN LIGHT - PIT EXIT OPEN", "VSC DEPLOYED", "VSC ENDING"]})
     assert list(openf1_source.track_status(rc, "k")["status"]) == ["1", "6", "7", "1", "6", "7"]
+
+
+def test_a_red_flag_infringement_is_not_read_as_a_red_flag():
+    rc = pd.DataFrame({"t": [10.0, 20.0, 30.0], "flag": [None] * 3, "scope": [None] * 3,
+                       "message": ["RED FLAG", "GREEN LIGHT - PIT EXIT OPEN",
+                                   "INCIDENT INVOLVING CAR 25 (HER) NOTED - RED FLAG INFRINGEMENT (12:42:08)"]})
+    assert list(openf1_source.track_status(rc, "k")["status"]) == ["1", "5", "1"]
 
 
 def test_the_track_is_yellow_while_any_sector_is():
