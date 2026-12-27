@@ -30,6 +30,11 @@ beforeEach(() => {
   S.sel = S.riv = "";
 });
 
+test("the empty stage has its measures before the first session is here", () => {
+  expect(R).toBeUndefined();
+  expect(FO.PILE()).toBe(0);
+});
+
 for (const [name, given] of Object.entries(SESSIONS))
   test.each([
     ["before any answer is in", {}],
@@ -71,10 +76,10 @@ test("a dot for each lap a driver drove, and the next session leaves none of the
   expect(next.lines.slice(1).every(v => v == 0)).toBe(true);
 });
 
-test("where nobody races, the clock runs across the stage and the best lap so far gives the place", () => {
+test("where nobody races, the clock runs across the stage and the best lap of the part that is on gives the place", () => {
   open(SESSIONS["a qualifying"]);
   at(R.TE);
-  expect(FO.PL[BY.AAA.i].slice(0, 5)).toEqual([0, 0, 0, 1, 1]); // BBB is faster from its second lap on
+  expect(FO.PL[BY.AAA.i].slice(0, 5)).toEqual([0, 0, 0, 1, 0]); // BBB is faster in the second part, and has no time in the third
   expect(FO.PL[BY.BBB.i][2]).toBe(0);
   const { BP } = FO.fill("gap"),
     dot = (i: number, l: number) => [BP[(i * FO.LAPS + l) * 4], BP[(i * FO.LAPS + l) * 4 + 3]];

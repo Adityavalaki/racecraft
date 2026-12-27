@@ -1,5 +1,7 @@
 import { beforeEach, expect, test, vi } from "vitest";
+import * as FO from "../draw/forms";
 import { make } from "../draw/paint";
+import * as track from "../draw/track";
 import { D, R, S, V, rank, take } from "../race/engine";
 import { build } from "../race/race";
 import { FIRST_ROUND, SESSIONS, replay } from "../testing/replay";
@@ -37,6 +39,8 @@ for (const [name, given] of Object.entries(SESSIONS))
     const again = take(build(replay(...given)));
     Object.assign(R, answers);
     fresh(again);
+    track.fresh(R);
+    FO.fresh();
     dress(make(true, false, D.map((d) => [d.team, d.hex])));
     const bad: string[] = [];
     for (const t of [0, 45, 100, 500, R.TE])

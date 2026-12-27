@@ -1,4 +1,5 @@
 /* The screens about the race itself: who is where, the timing, the laps, the pedals, how it went, one driver, the pit wall. */
+import * as FO from "../draw/forms";
 import {
   BY,
   D,
@@ -10,27 +11,33 @@ import {
   TE,
   V,
   age,
+  away,
   bests,
   clamp,
   doneLap,
-  gapT,
+  ended,
+  fate,
   lap,
   laptel,
   me,
   mss,
+  noTime,
   nth,
   plural,
+  sec,
   spd,
   stints,
   tel,
   tyre,
   unit,
+  type Place,
 } from "../race/engine";
 import type { Driver, Tel } from "../race/race";
 import {
   $,
   CP,
   TY,
+  behind,
   board,
   dl,
   drvDial,
@@ -52,8 +59,13 @@ import {
   two,
   tx,
   ty,
+  untimed,
+  type Dial,
   type Screen,
 } from "./parts";
+
+/** a choice that has a meaning only where somebody wins */
+const racing = (q: Dial): Dial => Object.assign(q, { race: 1 as const });
 
 export const timing: Screen = {
   n: "Timing",
@@ -65,12 +77,13 @@ export const timing: Screen = {
   ],
   say: () => {
     const o = me(),
-      a = O[o.i - 1],
-      b = O[o.i + 1],
+      // after the flag a penalty can stand between two places: then the seconds say nothing
+      a = o.i && (O[o.i - 1].gap ?? Infinity) <= (o.gap ?? -1) ? O[o.i - 1] : null,
+      b = o.gap != null && !O[o.i + 1]?.out && (O[o.i + 1]?.gap ?? -1) >= o.gap ? O[o.i + 1] : null,
       g = o.gap ?? 0;
-    return o.out
-      ? `${nm(S.sel)} is out of the race.`
-      : `${nm(S.sel)} is ${nth(o.i + 1)}${a && a.gap != null ? `, ${(g - a.gap).toFixed(1)} s behind ${a.d.sn}` : ""}${b && b.gap != null ? `${a ? " and" : ","} ${(b.gap - g).toFixed(1)} s ahead of ${b.d.sn}` : ""}.`;
+    return o.out || noTime(o)
+      ? `${nm(S.sel)} ${o.out ? fate(o.d) : untimed()}.`
+      : `${nm(S.sel)} is ${nth(o.i + 1)}${a ? `, ${sec(g - (a.gap ?? 0))} s behind ${a.d.sn}` : ""}${b ? `${a ? " and" : ","} ${sec((b.gap ?? 0) - g)} s ahead of ${b.d.sn}` : ""}.`;
   },
   r: (w, h, v) => {
     if (!v[0] && !v[2] && w >= 900 && h >= (D.length + 1) * 17) return board();
@@ -84,18 +97,7 @@ export const timing: Screen = {
       a.map(o => {
         const d = o.d,
           k = doneLap(o),
-          g =
-            v[1] == 1
-              ? o.i && o.gap != null && !o.lap
-                ? "+" + (o.gap - (O[o.i - 1].gap ?? 0)).toFixed(1)
-                : gapT(o)
-              : v[1] == 2
-                ? o.gap != null && o0.gap != null && o != o0
-                  ? (o.gap > o0.gap ? "+" : "−") + Math.abs(o.gap - o0.gap).toFixed(1)
-                  : o == o0
-                    ? "0.0"
-                    : gapT(o)
-                : gapT(o),
+          g = behind(o, v[1]),
           head = `<span class="d">${o.i + 1}</span><span class="tm"></span><b>${(n > 1 && w < 860) || w < 420 ? d.c : d.sn}</b>`,
           last = k ? d.lt[k - 1] : null;
         if (v[0] == 0 && sm)
@@ -175,37 +177,54 @@ export const wall: Screen = {
 export const trace: Screen = {
   n: "Trace",
   k: [
-    dl("From lap", 1, () => Math.max(1, N - 4), 1, 1),
-    dl(
-      "To lap",
-      5,
-      () => N,
-      1,
-      () => N,
+    racing(dl("From lap", 1, () => Math.max(1, N - 4), 1, 1)),
+    racing(
+      dl(
+        "To lap",
+        5,
+        () => N,
+        1,
+        () => N,
+      ),
     ),
     pick("Show", ["Gap", "Place", "Lap time"]),
     dl("Other cars", 0, 100, 10, 40, v => v + "%"),
   ],
   say: () => {
     const d = BY[S.sel],
-      low = Math.max(0, ...d.pos.map(Number));
-    return !d.run
-      ? `${nm(S.sel)} did not start.`
-      : (S.hide || R.live) && S.t < TE
-        ? `${nm(S.sel)} after lap ${lap() - 1}.`
-        : `${nm(S.sel)} started ${nth(d.grid)}${low ? `, ran as low as ${nth(low)}` : ""} and ${d.out ? `stopped on lap ${d.last}` : `finished ${nth(d.fin)}`}.`;
+      o = me(),
+      low = Math.max(0, ...d.pos.map(Number)),
+      all = ended() || (!S.hide && R.done),
+      k = all ? d.last : doneLap(o);
+    if (!d.run) return `${nm(S.sel)} ${fate(d)}.`;
+    if (!R.race) {
+      const best = Math.min(...d.good.filter(q => all || q[0] <= S.t).map(q => q[1]));
+      return `${nm(S.sel)} ${best < Infinity ? `did ${plural(k, "lap")}, the best in ${mss(best)}` : untimed()}.`;
+    }
+    return !all
+      ? k
+        ? `${nm(S.sel)} after lap ${k}.`
+        : `${nm(S.sel)} starts ${nth(d.grid)}.`
+      : `${nm(S.sel)} started ${nth(d.grid)}${low ? `, ran as low as ${nth(low)}` : ""} and ${d.out ? `stopped on lap ${d.last}` : `finished ${nth(d.fin)}`}.`;
   },
   r: (w, h, v) => {
-    const a = Math.max(1, Math.min(v[0], v[1] - 3)),
-      b = v[1],
-      end = S.hide ? Math.min(b, lap() - 1) : b,
-      X = (l: number) => 34 + ((l - a) / (b - a)) * (w - 34 - 66),
+    // laps, which a race has in common; else everybody's own laps by the clock
+    const a = R.race ? Math.max(1, Math.min(v[0], v[1] - 3)) : 1,
+      b = R.race ? v[1] : N,
+      end = (d: Driver) =>
+        Math.min(d.last, S.hide ? (R.race ? Math.min(b, lap() - 1) : d.T.findLastIndex(t => t <= S.t)) : b),
+      U = (u: number) => 34 + clamp(u) * (w - 34 - 66),
+      X = (l: number, d?: Driver) => U(R.race || !d ? (l - a) / (b - a) : d.T[l] / TE),
       H = h - 24,
-      val = (d: Driver, l: number) => (v[2] == 0 ? d.T[l] - LEAD[l] : v[2] == 1 ? d.pos[l - 1] : d.lt[l - 1]);
+      val = (d: Driver, l: number) => {
+        if (R.race) return v[2] == 0 ? d.T[l] - LEAD[l] : v[2] == 1 ? d.pos[l - 1] : d.lt[l - 1];
+        const g = FO.gapEnd(d, l);
+        return v[2] == 2 ? d.lt[l - 1] : g > 1e6 ? null : v[2] ? FO.PL[d.i][l] + 1 : g;
+      };
     let lo = 9e9,
       hi = 0;
     for (const d of D)
-      for (let l = a; l <= Math.min(end, d.last); l++) {
+      for (let l = a; l <= end(d); l++) {
         const q = val(d, l);
         if (q != null) {
           lo = Math.min(lo, q);
@@ -214,16 +233,18 @@ export const trace: Screen = {
       }
     if (v[2] == 0) {
       lo = 0;
-      hi = Math.min(hi, 95);
+      hi = Math.min(hi, R.race ? 95 : 5);
     }
     if (v[2] == 2) {
       lo -= 1;
-      hi = Math.min(hi, lo + 38); // a lap behind the safety car still fits, a stop under a red flag does not
+      hi = Math.min(hi, lo + (R.race ? 38 : 12)); // a lap behind the safety car still fits, a stop under a red flag does not
     }
     const Y = (q: number) => 8 + ((clamp(q, lo, hi) - lo) / (hi - lo || 1)) * (H - 16),
       tk =
         v[2] == 0
-          ? [0, 30, 60, 90]
+          ? R.race
+            ? [0, 30, 60, 90]
+            : [0, 1, 2, 3, 4, 5]
           : v[2] == 1
             ? [1, 5, 10, 15, 20]
             : [0, 10, 20, 30].map(q => Math.ceil(lo / 5) * 5 + q);
@@ -234,19 +255,24 @@ export const trace: Screen = {
         .filter(q => q >= lo && q <= hi)
         .map(q => `<path d="M34 ${Y(q)}H${w - 62}" stroke="var(--ln)"/>` + tx(28, Y(q) + 4, q, "end"))
         .join("") +
-        lapTicks()
-          .filter(l => l >= a && l <= b)
-          .map(l => tx(X(l), h - 4, l == a ? "Lap " + l : l, "middle"))
-          .join("") +
+        (R.race
+          ? lapTicks()
+              .filter(l => l >= a && l <= b)
+              .map(l => tx(X(l), h - 4, l == a ? "Lap " + l : l, "middle"))
+          : [1, 2, 3, 4, 5, 6, 7, 8, 9]
+              .map(k => k * ([10, 20, 30].find(m => ((w - 100) * m * 60) / TE > 40) ?? 30))
+              .filter(m => m < TE / 60 - 2)
+              .map((m, i) => tx(U((m * 60) / TE), h - 4, i ? m : m + " min", "middle"))
+        ).join("") +
         [...D]
           .sort((x, y) => +(x.c == S.sel) - +(y.c == S.sel) || +(x.c == S.riv) - +(y.c == S.riv))
           .map(d => {
             const f = d.c == S.sel,
               e = d.c == S.riv,
               P: number[][] = [];
-            for (let l = a; l <= Math.min(end, d.last); l++) {
+            for (let l = a; l <= end(d); l++) {
               const q = val(d, l);
-              if (q != null) P.push([X(l), Y(q)]);
+              if (q != null) P.push([X(l, d), Y(q)]);
             }
             if (!P.length) return "";
             const z = P[P.length - 1];
@@ -254,10 +280,10 @@ export const trace: Screen = {
               ln(P, f ? "var(--i)" : d.pc, f ? 5 : e ? 3.5 : 2, f || e ? 1 : v[3] / 100) +
               (f ? ln(P, d.pc, 2.2) : "") +
               d.pit
-                .filter(l => l >= a && l <= end && (f || e))
+                .filter(l => l >= a && l <= end(d) && (f || e))
                 .map(
                   l =>
-                    `<circle cx="${X(l)}" cy="${Y(val(d, l) ?? lo)}" r="${f ? 5.5 : 4}" fill="var(--s)" stroke="${f ? "var(--i)" : d.pc}" stroke-width="2.5"/>`,
+                    `<circle cx="${X(l, d)}" cy="${Y(val(d, l) ?? lo)}" r="${f ? 5.5 : 4}" fill="var(--s)" stroke="${f ? "var(--i)" : d.pc}" stroke-width="2.5"/>`,
                 )
                 .join("") +
               (f || e || (v[3] > 30 && v[2] == 1 && d.last > N - 4)
@@ -266,7 +292,7 @@ export const trace: Screen = {
             );
           })
           .join("") +
-        `<path d="M${X(clamp(lap() - 1, a, b))} 0V${H}" stroke="var(--a)" stroke-width="2"/>`,
+        `<path d="M${R.race ? X(clamp(lap() - 1, a, b)) : U(S.t / TE)} 0V${H}" stroke="var(--a)" stroke-width="2"/>`,
       "Race trace, lap by lap",
     );
   },
@@ -287,7 +313,7 @@ export const pedals: Screen = {
     if (S.sel == S.riv) return "Pick a second driver to compare with.";
     if (!a || !b) return "No telemetry for this pair.";
     const d = a.time - b.time;
-    return `${a.lap == b.lap ? `On lap ${a.lap}` : "Best lap against best lap"}, ${nm(d < 0 ? S.sel : S.riv)} was ${Math.abs(d).toFixed(2)} s quicker than ${nm(d < 0 ? S.riv : S.sel)}.`;
+    return `${R.race && a.lap == b.lap ? `On lap ${a.lap}` : "Best lap against best lap"}, ${nm(d < 0 ? S.sel : S.riv)} was ${Math.abs(d).toFixed(2)} s quicker than ${nm(d < 0 ? S.riv : S.sel)}.`;
   },
   r: (w, h, v) => {
     const A = BY[S.sel],
@@ -426,7 +452,9 @@ export const driver: Screen = {
         tyre(o) == "?"
           ? ""
           : `, on ${TY[tyre(o)][0].toLowerCase()}s${a == null ? "" : ` with ${plural(a, "lap")} on them`}`;
-    return o.out ? `${nm(S.sel, o.d.name)} is out of the race.` : `${nm(S.sel, o.d.name)}, ${nth(o.i + 1)}${on}.`;
+    return o.out
+      ? `${nm(S.sel, o.d.name)} ${fate(o.d)}.`
+      : `${nm(S.sel, o.d.name)}, ${noTime(o) ? "no time" : nth(o.i + 1)}${away(o.d) ? ", in the garage" : on}.`;
   },
   // each lap a dot in the colour of its tyre, the rival's laps as rings; under them the lap being driven, by distance
   r: (w, h, v) => {
@@ -531,11 +559,13 @@ export const driver: Screen = {
       rest.setAttribute("width", String(Math.max(0, DW.w + 3 - x)));
     }
     const o = me(),
-      a = O[o.i - 1],
-      b = O[o.i + 1];
+      near = (q: Place | undefined, words: string, way: 1 | -1) => {
+        const g = q?.gap == null || o.gap == null || q.out || o.out ? -1 : (q.gap - o.gap) * way;
+        return q && g >= 0 ? `${q.d.sn} is ${sec(g)} s ${words}` : "";
+      };
     $("#dn")!.innerHTML = [
-      a && a.gap != null && o.gap != null && !o.out ? `${a.d.sn} is ${(o.gap - a.gap).toFixed(1)} s ahead` : "",
-      b && b.gap != null && o.gap != null && !o.out ? `${b.d.sn} is ${(b.gap - o.gap).toFixed(1)} s behind` : "",
+      near(O[o.i - 1], R.race ? "ahead" : "faster", -1),
+      near(O[o.i + 1], R.race ? "behind" : "slower", 1),
     ]
       .filter(Boolean)
       .join("<br>");

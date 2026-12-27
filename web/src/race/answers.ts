@@ -101,6 +101,8 @@ export interface Answers {
   mates: Mates[];
   starts: Start[];
   quali: Quali[];
+  /** where that qualifying was, if it is not the one of the weekend on screen */
+  qualiAt: string;
   review: Review[];
   /** seconds a lap lost to wear, by laps on the tyre, for each compound */
   deg: Record<string, number[]>;
@@ -122,6 +124,7 @@ export const NOTHING: Answers = {
   mates: [],
   starts: [],
   quali: [],
+  qualiAt: "",
   review: [],
   deg: {},
   pitloss: null,
@@ -215,6 +218,7 @@ export const starts = (a: Starts, r: Race): Partial<Answers> => ({
   ]),
 });
 export const qualifying = (a: QualiLaps, r: Race): Partial<Answers> => ({
+  qualiAt: a.event_name && a.event_name != r.event ? a.event_name.replace(" Grand Prix", "") : "",
   quali: a.drivers.map(d => [
     d.abbreviation,
     tint(r, d.team, d.team_color),

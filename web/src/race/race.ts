@@ -87,7 +87,8 @@ export interface Race extends Answers {
   live: boolean;
   /** it is over. A live session is not, until its last flag */
   done: boolean;
-  /** when each part of a qualifying began. Everything else has one part */
+  /** a qualifying: after each part the slowest are out. When each part began; everything else has one */
+  knockout: boolean;
   parts: number[];
   /** the usual lap: which share of its time has passed at even steps of distance, and at its timing lines */
   pace: number[];
@@ -148,10 +149,12 @@ function ranked<T>(all: T[], place: (d: T) => Lost<number>, by: (d: T) => number
   ]);
 }
 
-/** When each lap ended, from the start on. What the feed lost is spread evenly; the rest of a last lap without an end is as long as usual. */
-function ends(from: number, d: ReplayDriver, laps: number, usual: number, cut: Lines) {
+/** When each lap ended, from the start on. What the feed lost is spread evenly; the rest of a last lap without an end is as long as
+    usual. more: the car goes on, so there is a lap after the last known one. */
+function ends(from: number, d: ReplayDriver, laps: number, more: boolean, usual: number, cut: Lines) {
   const known = d.end.slice(0, laps).map((v, i) => v ?? d.start[i + 1] ?? null),
     T = [from];
+  if (more && known.at(-1) !== null) known.push(null);
   known.forEach((v, i) => {
     if (v == null) {
       const j = known.findIndex((q, k) => k > i && q != null),
@@ -165,6 +168,12 @@ function ends(from: number, d: ReplayDriver, laps: number, usual: number, cut: L
   });
   return T;
 }
+/** For the feed a lap that ends in the garage goes on until the car leaves again. Here it ends when the car is back. */
+const home = (T: number[], runs: Driver["runs"]) =>
+  T.map((v, i) => {
+    const back = i ? runs.findLast(q => q[1] > T[i - 1] && q[1] < v)?.[1] : undefined;
+    return back == null || runs.some(q => q[0] > back && q[0] < v - 5) ? v : back;
+  });
 /** The timing lines of a lap from second a to second b. Those that the feed lost are where a usual lap has them. */
 function lines(a: number, b: number, [s1, s2, s3]: Lost<number>[], cut: Lines): Lines {
   let x = s1 != null ? a + s1 : s2 != null && s3 != null ? b - s3 - s2 : null;
@@ -198,13 +207,16 @@ export function build(a: Replay): Race {
     low = Math.min(...a.track.z),
     seen = new Set<string>();
   const cars = a.drivers.map(d => {
-    const run = race ? d.end.some(v => v != null) : d.end.length > 0,
-      T = ends(race ? 0 : (d.start[0] ?? 0), d, run ? laps : 0, usual, cut), // no lap for a car that never left
+    const real = d.end.findLastIndex(v => v != null) + 1, // its last lap with a known end
+      never = /did not start|withdrew/i.test(d.status),
+      run = real > 0 || (d.end.length > 0 && !never && (!race || live || (d.stopped ?? 0) > 5)), // some crash on the first lap
+      more = !done && run && (!race || d.end.length < laps),
       runs = d.runs ?? [],
+      T = home(ends(race ? 0 : (d.start[0] ?? 0), d, run ? laps : 0, more, usual, cut), runs), // no lap for a car that never left
       good = d.time.flatMap((v, i): [number, number][] =>
         v != null && T[i + 1] && !d.deleted.includes(i + 1) && !d.pit.includes(i + 1) ? [[T[i + 1], v]] : [],
       );
-    return { d, run, T, runs, good, best: Math.min(9e9, ...good.map(q => q[1])) };
+    return { d, run, real, T, runs, good, best: Math.min(9e9, ...good.map(q => q[1])) };
   });
   const grid = ranked(
       cars,
@@ -271,16 +283,18 @@ export function build(a: Replay): Race {
       gc: hex,
     };
   });
-  const LEAD = Array.from({ length: laps + 1 }, (_, l) =>
-      Math.min(...drv.filter(d => d.run && d.last >= l).map(d => d.T[l])),
-    ),
-    TE = race && done ? LEAD[laps] : a.end;
-  if (race && done)
-    for (const d of drv)
-      if (d.run && d.T[d.last] < TE - 1 && !/^(finished|lapped)$/i.test(d.st)) {
-        d.out = true;
-        d.off = Math.max(d.T[d.last - 1], Math.min(d.T[d.last], a.drivers[d.i].stopped ?? Infinity));
-      }
+  const going = cars.filter(q => q.run),
+    LEAD = Array.from({ length: laps + 1 }, (_, l) => Math.min(...going.filter(q => q.real >= l).map(q => q.T[l]))),
+    TE = race && done ? LEAD[laps] : a.end,
+    news = Math.max(...going.map(q => q.T[q.real])); // when a car last crossed the line
+  cars.forEach(({ run, real, T, d: { stopped } }, i) => {
+    const d = drv[i],
+      // before the result is there: the others have crossed the line for two and a half laps, and this one has not
+      out = done ? T[d.last] < TE - 1 && !/^(finished|lapped)$/i.test(d.st) : news - T[real] > 2.5 * usual;
+    if (!race || !run || !out) return;
+    d.out = true;
+    d.off = Math.max(T[d.last - 1], Math.min(T[d.last], stopped ?? Infinity));
+  });
   const { x, y, z } = a.track,
     round = x.reduce((sum, v, i) => sum + Math.hypot(v - x[(i + 1) % x.length], y[i] - y[(i + 1) % x.length]), 0) / 10,
     len = a.track.length_m ?? round;
@@ -296,6 +310,7 @@ export function build(a: Replay): Race {
     race,
     live,
     done,
+    knockout: a.parts.length > 0,
     parts: a.parts.length ? a.parts : [0],
     pace,
     cut,

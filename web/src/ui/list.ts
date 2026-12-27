@@ -9,25 +9,23 @@ import {
   O,
   R,
   S,
-  TE,
   V,
   age,
   bests,
   doneLap,
+  ended,
   gapT,
-  me,
   mss,
   nth,
   plural,
   stints,
   tyre,
-  type Place,
 } from "../race/engine";
 import type { Driver } from "../race/race";
-import { $, $$, TG, chip } from "../views/parts";
+import { $, $$, TG, behind, chip } from "../views/parts";
 import { app, set, tower } from "./dom";
 import { wake } from "./page";
-import { P, VIEW, drv, form } from "./view";
+import { P, VIEW, bare, drv, first, form } from "./view";
 
 let TB: Record<string, { b: HTMLButtonElement; i?: number }> = {};
 /** The drivers in the order of the list. */
@@ -45,7 +43,7 @@ function sorted(): Driver[] {
     off = D.filter(d => !d.run),
     how = app.dataset.mode == "figures" ? "now" : FO.form(form()).sort,
     by = (f: (d: Driver) => number) => [...D].sort((a, b) => f(a) - f(b) || a.i - b.i);
-  switch (how) {
+  switch (R.race || how != "grid" ? how : "now") {
     case "grid":
       return [...run.sort((a, b) => a.grid - b.grid), ...off];
     case "quali":
@@ -70,8 +68,6 @@ export const order_ = () => {
   LIST.forEach((d, i) => (FO.ROW[d.i] = i));
 };
 
-/* after the flag, how far behind the winner */
-const gapF = (o: Place) => (S.t >= TE && o.i && !o.out && o.d.last == N ? "+" + (o.d.T[N] - TE).toFixed(1) : gapT(o));
 const signed = (v: number) => (v > 0 ? "+" + v : v < 0 ? "−" + -v : "same");
 let best: ReturnType<typeof bests>;
 function cell(d: Driver, i: number) {
@@ -80,8 +76,6 @@ function cell(d: Driver, i: number) {
     j = o.i,
     p = O[j - 1],
     g = o.out || o.gap == null || !p || p.gap == null ? null : o.gap - p.gap,
-    gone = o.out || !d.run,
-    end = S.t >= TE,
     f = form(),
     bar = `<i class="c" style="--t:${d.gc}"></i>`;
   let n: number | string = i + 1,
@@ -89,22 +83,12 @@ function cell(d: Driver, i: number) {
     hot = false;
   if (app.dataset.wide) {
     const l = Math.max(0, k - 1),
-      w = V.timing[1],
-      me_ = me(),
       z = app.dataset.wide,
       h = `<span class="n">${n}</span>${bar}<b>${z == "t" ? d.c : d.sn}</b>`;
     if (z == "g") {
-      const gap =
-        w == 1 && g != null && !o.lap
-          ? "+" + g.toFixed(1)
-          : w == 2 && o == me_
-            ? "0.0"
-            : w == 2 && o.gap != null && me_.gap != null && !o.lap
-              ? (o.gap > me_.gap ? "+" : "−") + Math.abs(o.gap - me_.gap).toFixed(1)
-              : gapF(o);
       return (
         h +
-        `<span class="r">${gone ? "Out" : gap}</span><span class="r v">${k && d.lt[l] ? mss(d.lt[l]).slice(0, -2) : ""}</span>` +
+        `<span class="r">${behind(o, V.timing[1])}</span><span class="r v">${k && d.lt[l] ? mss(d.lt[l]).slice(0, -2) : ""}</span>` +
         (d.run ? `<span class="ty" style="--t:${TG[tyre(o)]}">${age(o) ?? ""}</span>` : "<span></span>")
       );
     }
@@ -120,8 +104,8 @@ function cell(d: Driver, i: number) {
   else if (f == "left") {
     const q = R.quali.find(x => x[0] == d.c);
     v = q?.[3] ? mss(q[3]).slice(0, -1) : "";
-    n = q?.[2] ?? n;
-  } else if (FO.form(f).sort == "grid") {
+    n = q?.[2] ?? "";
+  } else if (R.race && FO.form(f).sort == "grid") {
     const dark = f == "loom" && FO.hidden(),
       u = f == "start" || dark ? 1 : f == "loom" ? N : k,
       to = f == "loom" && !dark ? d.fin : FO.PL[d.i][u] + 1;
@@ -129,14 +113,15 @@ function cell(d: Driver, i: number) {
     v = d.run ? signed(d.grid - to) : "Out";
   } else if (f == "crews" || f == "braid") {
     n = j + 1;
-    v = f == "crews" ? "" : d.run ? gapF(o) : "Out";
+    v = f == "crews" ? "" : gapT(o);
   } else if (f == "tyres") {
     const a = age(o);
-    v = gone ? "Out" : a == null ? "" : plural(a, "lap");
-  } else if (f == "gap") v = d.run ? gapF(o) : "Out";
+    v = o.out ? gapT(o) : a == null ? "" : plural(a, "lap");
+  } else if (f == "gap" || !R.race || o.out) v = gapT(o);
+  else if (ended()) v = signed(d.grid - d.fin);
   else {
-    v = gone ? "Out" : end ? signed(d.grid - d.fin) : !j ? "Leads" : "+" + (g || 0).toFixed(g && g > 99 ? 0 : 1);
-    hot = g != null && g < 1 && !end && !o.out && S.t > LEAD[1];
+    v = !j ? "Leads" : "+" + (g || 0).toFixed(g && g > 99 ? 0 : 1);
+    hot = g != null && g < 1 && S.t > LEAD[1];
   }
   return `<span class="n">${n}</span>${bar}<b>${d.c}</b><span class="v${hot ? " hot" : ""}">${v}</span>`;
 }
@@ -145,16 +130,15 @@ export function rows() {
   best = bests();
   LIST.forEach((d, i) => {
     const e = TB[d.c],
-      o = O.find(q => q.d == d)!,
-      gone = !d.run || o.out;
+      o = O.find(q => q.d == d)!;
     if (e.i !== i) {
       e.i = i;
       e.b.style.setProperty("--n", String(i));
     }
     set(e.b, "h", cell(d, i));
-    set(e.b, "class", (gone ? "off " : "") + (d.c == S.riv ? "vs" : ""));
+    set(e.b, "class", (o.out ? "off " : "") + (d.c == S.riv ? "vs" : ""));
     set(e.b, "aria-pressed", d.c == S.sel);
-    set(e.b, "aria-label", `${d.name}, ${gone ? "out" : nth(o.i + 1)}`);
+    set(e.b, "aria-label", `${d.name}, ${o.out ? "out" : nth(o.i + 1)}`);
   });
 }
 
@@ -164,16 +148,16 @@ const CAPS: Partial<Record<FO.Name, () => string>> = {
   odds: () => (V.prediction[0] == 1 ? "Wins, of 1,000 races" : `Top ${V.prediction[0]}, of 1,000 races`),
   left: () => "Place and best lap",
   start: () => "Grid slot, first lap",
-  place: () => "Grid slot, places won",
+  place: () => (R.race ? "Grid slot, places won" : behindFirst()),
   loom: () => "Grid slot, places won",
   crews: () => "Crews, quickest first",
-  braid: () => "Behind the leader",
+  braid: () => behindFirst(),
   tyres: () => "Age of the tyres",
-  gap: () => "Behind the leader",
+  gap: () => behindFirst(),
   road: () =>
     ({
       g: [
-        "Behind the leader, last lap, tyres",
+        `${behindFirst()}, last lap, tyres`,
         "Behind the car ahead, last lap, tyres",
         `Next to ${drv()}, last lap, tyres`,
       ][V.timing[1]],
@@ -181,6 +165,7 @@ const CAPS: Partial<Record<FO.Name, () => string>> = {
       t: "Tyres used so far",
     })[app.dataset.wide ?? ""] ?? "Behind the car ahead",
 };
+const behindFirst = () => `Behind the ${first()}`;
 const words = $("#sc p")!;
 let said = "";
 /* when there is no room for all of it, its first sentence stays, and half a sentence is worse than none */
@@ -197,14 +182,17 @@ export function caption() {
   set(
     $("#tc")!,
     "t",
-    P.four ? "" : (CAPS[form()]?.() ?? (S.t >= TE ? "Places won since the grid" : "Behind the car ahead")),
+    P.four
+      ? ""
+      : (CAPS[form()]?.() ??
+          (!R.race ? behindFirst() : ended() ? "Places won since the grid" : "Behind the car ahead")),
   );
   say(
     P.four
       ? `${$$(".pn").length == 2 ? "Two" : "Four"} screens at once. Pick any view for each.`
       : app.dataset.mode == "figures"
         ? ""
-        : VIEW[S.cur].say(),
+        : VIEW[bare() ? "replay" : S.cur].say(),
   );
 }
 

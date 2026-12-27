@@ -12,13 +12,17 @@ import {
   S,
   TE,
   V,
+  away,
   clamp,
   doneLap,
+  ended,
   flagged,
   lap,
   mss,
   nth,
+  order,
   plan,
+  sec,
   timeAt,
   type Place,
 } from "../race/engine";
@@ -99,11 +103,25 @@ export const TT = new Float32Array(TW * TH);
 export const BT = new Float32Array(NB);
 let TM: Float32Array[] = [],
   LN: Float32Array[] = [], // place at every point, smoothed
-  GAP: number[][] = []; // seconds behind, at the end of every lap
+  GAP: number[][] = [], // seconds behind, at the end of every lap
+  THEN: Place[][][] = []; // where nobody races: the whole order at the end of every lap of each car
 /** place after each lap, first is 0; entry 0 is the grid */
 export let PL: number[][] = [];
 /** what the flight and the height of the track count as the whole session */
 export let SPAN = 1;
+/** where nobody races: when at least one car was out, and for how many seconds before that */
+let BUSY: [from: number, to: number, before: number][] = [];
+/** Which share of the session has passed, for what grows with it. An hour in which nobody drove does not count. */
+const passed = (t: number) => {
+  if (!BUSY.length) return t / SPAN; // a race, or nothing on screen yet
+  const at = (t: number) => {
+    const q = BUSY.findLast(q => q[0] <= t);
+    return q ? q[2] + Math.min(t, q[1]) - q[0] : 0;
+  };
+  return at(t) / (at(SPAN) || 1);
+};
+/** The car was in its garage before this lap. */
+const rested = (d: Driver, l: number) => l > 0 && l < d.last && d.F[l][0] - d.T[l] > 5;
 let RING: number[][] = [], // the circuit as K points: x, height, sideways x, z, sideways z
   OUT = 1, // which side is outside
   LTB = 60,
@@ -117,6 +135,8 @@ let REP: Record<string, Driver> = {}, // one driver of each team stands for it w
   POINTS = [10, 10],
   rounds = 1;
 type Mate = { g: number[]; n: number; s: 1 | -1; o: Driver; r: number };
+/** Where nobody races, team-mates are compared by their best laps: a twentieth of a second counts there like one in a race. */
+const FINE = () => (R.race ? 1 : 20);
 export let PAIR: Driver[][] = [];
 let MATE: Mate[] = [];
 export let CREW: typeof R.crews = [];
@@ -153,6 +173,12 @@ export function fresh() {
     rest = cars.filter(d => !d.run).sort((a, b) => a.fin - b.fin),
     last = (d: Driver) => (d.run ? Math.min(d.last, LAPS) * K : 0);
   SPAN = R.live && R.race ? (TE * N) / Math.max(1, ...run.map(d => d.last)) : TE; // a live race will be as long as planned
+  BUSY = [];
+  for (const [from, to] of run.flatMap(d => d.runs).sort((a, b) => a[0] - b[0])) {
+    const q = BUSY.at(-1);
+    if (q && from <= q[1]) q[1] = Math.max(q[1], to);
+    else BUSY.push([from, to, q ? q[2] + q[1] - q[0] : 0]);
+  }
   for (const a of [P, C, BP, BC]) a.fill(0);
   TT.fill(NEVER);
   BT.fill(NEVER);
@@ -164,29 +190,19 @@ export function fresh() {
   });
   for (const d of run) for (let l = 0; l < Math.min(d.last, LAPS); l++) BT[d.i * LAPS + l] = d.T[l + 1];
 
-  const best = (d: Driver, t: number) => {
-      let b = Infinity;
-      for (let l = 0; l < d.last && d.T[l + 1] <= t; l++)
-        if (!d.del.includes(l + 1)) b = Math.min(b, d.lt[l] ?? Infinity);
-      return b;
-    }, // in a session nobody wins, the best lap so far gives the place
-    laps = (d: Driver, f: (l: number) => number) => Array.from({ length: d.last + 1 }, (_, l) => f(l));
-  GAP = cars.map(d =>
-    laps(d, l => {
-      if (R.race) return l ? d.T[l] - LEAD[l] : 0;
-      const own = best(d, d.T[l]);
-      return own < Infinity ? own - Math.min(...run.map(x => best(x, d.T[l]))) : NEVER;
-    }),
-  );
+  const laps = (d: Driver, f: (l: number) => number) => Array.from({ length: d.last + 1 }, (_, l) => f(l));
+  THEN = R.race ? [] : cars.map(d => d.T.map(t => order(t)));
+  const then = (d: Driver, l: number) => THEN[d.i][l].find(o => o.d == d)!;
+  GAP = cars.map(d => laps(d, l => (R.race ? (l ? d.T[l] - LEAD[l] : 0) : (then(d, l).gap ?? NEVER))));
   PL = cars.map(d => {
     if (!d.run) return Array(LAPS + 1).fill(run.length + rest.indexOf(d));
-    const a = laps(d, l => {
-      if (!R.race) {
-        const own = best(d, d.T[l]);
-        return run.filter(x => best(x, d.T[l]) < own || (own == Infinity && x.i < d.i)).length;
-      }
-      return l ? run.filter(x => x.last >= l && x.T[l] < d.T[l]).length : run.filter(x => x.grid < d.grid).length;
-    });
+    const a = laps(d, l =>
+      !R.race
+        ? then(d, l).i
+        : l
+          ? run.filter(x => x.last >= l && x.T[l] < d.T[l]).length
+          : run.filter(x => x.grid < d.grid).length,
+    );
     while (a.length <= LAPS) a.push(a[a.length - 1]);
     return a;
   });
@@ -221,7 +237,7 @@ export function fresh() {
       .map(c => BY[c])
       .filter(d => d?.run)
       .map(d => {
-        const l = said ?? (R.race && m[1]) ?? d.T.findIndex(t => t > m[0]);
+        const l = said ?? (R.race && m[1]) ?? d.T.findLastIndex(t => t <= m[0]) + +!away(d, m[0]); // in the garage: the lap it came from
         return { t: m[0], d, lap: clamp(+l, 1, d.last), k: m[2] };
       });
   });
@@ -249,15 +265,23 @@ export function learn() {
     .filter(p => p.length == 2);
   MATE = [];
   PAIR.forEach(([a, b], r) => {
-    const n = Math.min(a.last, b.last),
-      g = Array.from({ length: n + 1 }, (_, l) => (l ? a.T[l] - b.T[l] : (a.grid - b.grid) * 0.2));
-    MATE[a.i] = { g, n, s: 1, o: b, r };
-    MATE[b.i] = { g, n, s: -1, o: a, r };
+    /** how far a is behind b when d ends its lap l */
+    const gap = (d: Driver, l: number) => {
+        if (R.race) return l ? a.T[l] - b.T[l] : (a.grid - b.grid) * 0.2;
+        const [x, y] = [a, b].map(q => THEN[d.i][l].find(o => o.d == q)!.best ?? NEVER);
+        return x - y;
+      },
+      mate = (d: Driver, o: Driver, s: 1 | -1): Mate => {
+        const n = R.race ? Math.min(a.last, b.last) : d.last;
+        return { g: Array.from({ length: n + 1 }, (_, l) => gap(d, l)), n, s, o, r };
+      };
+    MATE[a.i] = mate(a, b, 1);
+    MATE[b.i] = mate(b, a, -1);
   });
   CREW = [...R.crews].sort((a, b) => a[2] - b[2]);
   STOPS = CREW.flatMap((c, r) => c[5].map((v, k) => ({ r, v, k, c })));
 }
-const gapEnd = (d: Driver, l: number) => GAP[d.i][Math.min(l, d.last)];
+export const gapEnd = (d: Driver, l: number) => GAP[d.i][Math.min(l, d.last)];
 
 /* ---------- the stage, in pixels. x0 is the start of the race, x1 the flag; the list of names stands to the left of it, row by row */
 export const GEO = { w: 900, h: 590, rh: 26.8, x0: 44, x1: 830 };
@@ -309,14 +333,12 @@ export const chance = (c: string, n = 1) =>
 export const isOut = (d: Driver) => !!O.find(o => o.d == d)?.out;
 /** The timing road: how many seconds fit on it. */
 export const TIME = { k: 60 };
-/** Seconds behind; after the flag, behind the winner. */
-export const gapNow = (o: Place) => o.gap ?? (S.t >= TE && !o.out && o.d.last == N ? o.d.T[N] - TE : null);
 export const fitTime = () => {
-  const m = Math.max(8, ...O.filter(o => !o.out && !o.lap).map(o => gapNow(o) ?? 0));
-  TIME.k = [10, 20, 30, 45, 60, 80, 100].find(v => v >= m) || 120;
+  const m = Math.max(R.race ? 8 : 0.8, ...O.filter(o => !o.out && !o.lap).map(o => o.gap ?? 0));
+  TIME.k = [1, 2, 3, 5, 10, 20, 30, 45, 60, 80, 100].find(v => v >= m) || 120;
 };
 /** The result must not show yet. */
-export const hidden = () => S.hide && S.t < TE;
+export const hidden = () => S.hide && !ended();
 const ENDX = () => GEO.x1 - GEO.w / 2 - Math.max(0, 120 - (GEO.w - GEO.x1));
 export const CARW = () => clamp(GEO.w * 0.078, 44, 88);
 export const ROADX = (g: number) => GEO.w / 2 - 14 - Math.min(1.02, g / TIME.k) * (GEO.w - 150);
@@ -355,27 +377,31 @@ const endTags = (l: Driver[], y: (d: Driver) => number | null, x: number, gap: n
     })
     .filter(q => q.y > BOT() + 3 || q.b);
 };
-const last = (y: (d: Driver, l: number) => number | null) => {
-  const all = S.t >= TE || !S.hide,
+const last = (y: (d: Driver, l: number) => number | null): Tag[] => {
+  const all = ended() || (!S.hide && R.done),
     l = all ? N : Math.max(1, lap() - 1),
-    x = R.race ? LX(l) : CLOCKX(all ? TE : S.t);
-  return endTags(
-    D.filter(d => d.run && (!R.race || d.last >= Math.min(l, N - 3))),
-    d =>
-      y(
-        d,
-        R.race
-          ? Math.min(l, d.last)
-          : all
-            ? d.last
-            : Math.max(
-                0,
-                d.T.findLastIndex(t => t <= S.t),
-              ),
-      ),
-    x + (GEO.w > 420 ? 12 : 7),
-    GEO.rh < 22 ? 13 : 15,
-  );
+    room = GEO.w > 420 ? 12 : 7,
+    gap = GEO.rh < 22 ? 13 : 15;
+  if (R.race)
+    return endTags(
+      D.filter(d => d.run && d.last >= Math.min(l, N - 3)),
+      d => y(d, Math.min(l, d.last)),
+      LX(l) + room,
+      gap,
+    );
+  // everybody's last lap ended at another second: a name stands where its line ends, or under one that is there already
+  const done: Tag[] = [];
+  for (const [d, k, v] of D.filter(d => d.run)
+    .map((d): [Driver, number] => [d, all ? d.last : d.T.findLastIndex(t => t <= S.t)])
+    .map(([d, k]): [Driver, number, number | null] => [d, k, k > 0 ? y(d, k) : null])
+    .sort((p, q) => (q[2] ?? 0) - (p[2] ?? 0))) {
+    if (v == null) continue;
+    const tag: Tag = { x: CLOCKX(d.T[k]) + room, y: v, t: d.c, a: "l", c: d.c, b: role(d) };
+    for (const q of done.sort((p, q) => q.y - p.y))
+      if (Math.abs(q.x - tag.x) < 44 && Math.abs(q.y - tag.y) < gap) tag.y = q.y - gap;
+    done.push(tag);
+  }
+  return done.filter(q => q.y > BOT() + 3 || q.b);
 };
 /** The forecast of the driver you follow: how many of the 1,000 races ended in each place, and how the dots are stacked. */
 export const ODDS = () => {
@@ -400,7 +426,7 @@ const place = (q: ReturnType<typeof ODDS>, n: number) => {
 };
 /* how high the laps are wound up under the track: all of them, and so far */
 export const PMAX = 1.15;
-export const PILE = () => clamp(S.t / SPAN) * PMAX;
+export const PILE = () => clamp(passed(S.t)) * PMAX;
 /** from the middle of the field outwards, in places */
 const side = (place: number) => (D.length / 2 - 1 - place) * OUT;
 
@@ -442,16 +468,16 @@ export const F = {
       const p = RING[i % K],
         f = side(LN[d.i][i]) * 0.0066;
       o[0] = p[0] + p[2] * f;
-      o[1] = p[1] + (TM[d.i][i] / SPAN) * PMAX;
+      o[1] = p[1] + passed(TM[d.i][i]) * PMAX;
       o[2] = p[3] + p[4] * f;
-      o[3] = 0.0033;
+      o[3] = i % K < 2 && rested(d, (i / K) | 0) ? 0 : 0.0033; // a ring ends in the garage, and another one begins
       put(o, own(d));
     },
     dot(d, l, o) {
       const p = RING[0],
         f = side(LN[d.i][l * K + K]) * 0.0066;
       o[0] = p[0] + p[2] * f;
-      o[1] = p[1] + (d.T[l + 1] / SPAN) * PMAX;
+      o[1] = p[1] + passed(d.T[l + 1]) * PMAX;
       o[2] = p[3] + p[4] * f;
       put(o, own(d));
     },
@@ -509,10 +535,12 @@ export const F = {
     ...flat,
     sort: "now",
     line(d, i, l, o) {
-      const g = lerp(gapEnd(d, l), gapEnd(d, l + 1), UK[i - l * K]);
+      const a = gapEnd(d, l),
+        b = gapEnd(d, l + 1),
+        g = lerp(a, b, UK[i - l * K]);
       o[0] = PX(d, i);
       o[1] = GY(g);
-      o[3] = g > gmax() ? 0 : HW[role(d)];
+      o[3] = (R.race ? g : Math.max(a, b)) > gmax() ? 0 : HW[role(d)]; // where nobody races a line begins with the first quick lap
       put(o, tone(d));
     },
     dot(d, l, o) {
@@ -533,14 +561,14 @@ export const F = {
       ...last((d, l) => (gapEnd(d, l) > gmax() ? null : GY(gapEnd(d, l)))),
     ],
   },
-  /* place, lap by lap. The lines start at the names, in grid order */
+  /* place, lap by lap. The lines start at the names, in grid order; where there is no grid, at the end of the first lap */
   place: {
     ...flat,
     sort: "grid",
     line(d, i, l, o) {
       o[0] = i ? PX(d, i) : LEFT();
       o[1] = RY(lerp(PL[d.i][l], PL[d.i][l + 1], sm(UK[i - l * K] * 1.5 - 0.25)));
-      o[3] = HW[role(d)];
+      o[3] = R.race || l ? HW[role(d)] : 0;
       put(o, tone(d));
     },
     dot(d, l, o) {
@@ -556,11 +584,12 @@ export const F = {
     ...flat,
     sort: "now",
     line(d, i, l, o) {
+      const roll = (l: number) => !R.race && !((d.lt[l] ?? NEVER) < LTH); // in and out of the garage, or cooling the tyres
       const a = d.lt[Math.max(0, l - 1)] || d.lt[l] || LTH,
         b = d.lt[l] || a;
       o[0] = PX(d, i);
       o[1] = PY(lerp(a, b, UK[i - l * K]));
-      o[3] = role(d) == 2 ? 1.3 : role(d) ? 0.9 : 0;
+      o[3] = roll(l) || roll(l - 1) ? 0 : role(d) == 2 ? 1.3 : role(d) ? 0.9 : 0;
       put(o, mix3(tone(d), PAL.g, 0.3));
     },
     dot(d, l, o) {
@@ -568,7 +597,7 @@ export const F = {
         t = d.lt[l];
       o[0] = DX(d, l);
       o[1] = PY(t || LTH);
-      o[3] = !t ? 0 : r == 2 ? BR(2) * 1.25 : r ? BR(1) * 1.1 : BR(0) * 0.95;
+      o[3] = !t || (!R.race && t >= LTH) ? 0 : r == 2 ? BR(2) * 1.25 : r ? BR(1) * 1.1 : BR(0) * 0.95;
       o[7] = r == 1 ? 0 : 1;
       put(o, r == 2 ? TYC(d.tyre[l]) : r ? tone(d) : mix3(PAL.k, PAL.g, 0.7));
     },
@@ -870,7 +899,7 @@ export const F = {
       if (!m) return put(o, PAL.k);
       const y = (RY(ROW[d.i]) + RY(ROW[m.o.i])) / 2,
         a = Math.min(m.n - 1, l),
-        g = lerp(m.g[a], m.g[a + 1], l >= m.n ? 1 : UK[i - l * K]) * m.s,
+        g = lerp(m.g[a], m.g[a + 1], l >= m.n ? 1 : UK[i - l * K]) * m.s * FINE(),
         q = clamp(g / 26, -1, 1),
         w = (1 - sm(Math.abs(g) / 7)) * GEO.rh * 0.24,
         t = (p * TAU) / 2.2 + (m.s > 0 ? 0 : Math.PI),
@@ -899,7 +928,7 @@ export const F = {
               {
                 x: LX(N) + 12,
                 y: (RY(ROW[p[0].i]) + RY(ROW[p[1].i])) / 2,
-                t: GEO.w > 420 ? `${w.c} +${Math.abs(g).toFixed(1)}` : w.c,
+                t: GEO.w > 420 && Math.abs(g) < 1e6 ? `${w.c} +${sec(g)}` : w.c,
                 a: "l",
                 c: w.c,
                 b: on(r) ? 2 : 0,
@@ -920,7 +949,7 @@ export const F = {
         r = role(d);
       o[0] = i ? lerp(left(), QXX(q?.[5] || 0), Math.min(1, PU[i] / 6)) : LEFT();
       o[1] = RY(ROW[d.i]);
-      o[3] = l > 6 ? 0 : HW[r] * 1.6;
+      o[3] = l > 6 || !q ? 0 : HW[r] * 1.6; // who was not there has no line
       put(o, tone(d, 0.45));
     },
     dot(d, l, o) {

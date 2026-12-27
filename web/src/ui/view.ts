@@ -1,6 +1,6 @@
 /* Which screen is on, and what belongs to each: its picture, where the panel stands, which of its choices lie on the picture, and one
    line that says what you are looking at. */
-import { form as shape, type Name } from "../draw/forms";
+import { form as shape, hidden, type Name } from "../draw/forms";
 import * as world from "../draw/world";
 import { lacks, type Part } from "../race/ask";
 import { BY, R, S, V } from "../race/engine";
@@ -19,9 +19,13 @@ interface View {
   cam?: number[];
   /** the list has columns here */
   wide?: 1;
+  /** its picture goes from the grid to the flag: where nobody races there is only the panel; 2: not even that, the track stays in view */
+  race?: 1 | 2;
   say: () => string;
 }
 const key = (c: string, t: string) => `<i class="k" style="--t:${c}"></i>${t}`;
+/** what the others are compared with */
+export const first = () => (R.race ? "leader" : "fastest");
 export const drv = () => BY[S.sel].sn;
 const tyres = () => world.pal().tyC;
 
@@ -31,7 +35,9 @@ export const VIEW: Record<string, View> = {
     lay: "model",
     cam: [0, 1, 2],
     say: () =>
-      '<em>Every ring under the track is one lap</em><span class="lg">, in the colour of whoever led it.</span>',
+      R.race
+        ? '<em>Every ring under the track is one lap</em><span class="lg">, in the colour of whoever led it.</span>'
+        : "<em>Every ring under the track is one lap.</em>",
   },
   timing: {
     f: "road",
@@ -47,8 +53,8 @@ export const VIEW: Record<string, View> = {
     cam: [2],
     say: () =>
       [
-        "<em>Each line is a driver, each dot a lap.</em> The lower the line, the further behind the leader.",
-        "<em>Each line is a driver, each dot a lap.</em> It starts at the name and shows the place, lap by lap.",
+        `<em>Each line is a driver, each dot a lap.</em> The lower the line, the further behind the ${first()}.`,
+        `<em>Each line is a driver, each dot a lap.</em> It ${R.race ? "starts at the name and " : ""}shows the place, lap by lap.`,
         `<em>Each dot is a lap.</em> The higher, the faster. ${drv()}'s are in the colours of the tyres.`,
       ][V.trace[2]],
   },
@@ -60,6 +66,7 @@ export const VIEW: Record<string, View> = {
   },
   review: {
     f: "loom",
+    race: 2,
     lay: "both",
     w: 350,
     say: () => "<em>From the grid to the flag.</em> The first dot is the end of lap 1.",
@@ -72,6 +79,7 @@ export const VIEW: Record<string, View> = {
   },
   strategy: {
     f: "stops",
+    race: 2,
     of: "win",
     lay: "both",
     w: 632,
@@ -125,6 +133,7 @@ export const VIEW: Record<string, View> = {
   },
   starts: {
     f: "start",
+    race: 1,
     lay: "model",
     cam: [],
     w: 600,
@@ -162,19 +171,33 @@ export const P = {
 export const LAY: Record<string, Mode> = {};
 /** 0 the race, 1 the plan, 2 the season */
 export const group = (k: string) => GROUPS.findIndex(g => g[1].includes(k));
+/** Nobody races, and the screen that is on needs a race: 1 for its picture, 2 for all of it. */
+export const raceOnly = () => (R && !R.race && !P.four && VIEW[S.cur].race) || 0;
+/** Under the sentence of such a screen the cars go on round the track. */
+export const bare = () => raceOnly() == 2 && world.ok;
 /** what the layout should be; app.dataset.mode is what it is */
 export const mode = (): Mode =>
-  P.four ? "four" : !world.ok ? "figures" : LAY[S.cur] || (innerWidth < 820 ? "model" : VIEW[S.cur].lay);
+  P.four
+    ? "four"
+    : bare()
+      ? "model"
+      : !world.ok || raceOnly()
+        ? "figures"
+        : LAY[S.cur] || (innerWidth < 820 ? "model" : VIEW[S.cur].lay);
 /** the figure for the panel: beside the replay stands the pit wall */
 export const fk = () => (S.cur == "replay" ? "wall" : S.cur);
 /** The picture that belongs on the stage now. It stays empty where there is no room for one, and until its answer is here. */
 export const form = (): Name => {
   const { f, of } = VIEW[S.cur];
   if (P.shelf) return "shelf";
+  if (bare() && !P.first) return "track";
   if (P.first || P.four || app.dataset.mode == "figures" || (of && lacks(of))) return "blank";
+  if (S.cur == "quali" && R.knockout && hidden()) return "blank"; // it is about this very session
   return typeof f == "function" ? f() : f;
 };
 /** the bar at the bottom counts weekends here; or it is only a scale */
 export const weekends = () => !!shape(form()).weekends;
 export const noLaps = () => form() == "crews";
 export const rounds = () => Math.max(1, R.rounds.length);
+/** The last round of the season so far is the race on screen, and nobody may see yet how it ends. */
+export const secret = () => R.race && hidden();

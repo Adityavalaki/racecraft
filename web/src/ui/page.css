@@ -837,6 +837,7 @@ option {
 }
 .duel h2,
 .duel p,
+#f2,
 .dots {
   text-shadow:
     0 0 4px var(--g),
@@ -1456,6 +1457,8 @@ button.row:hover {
   width: 18px;
   height: 18px;
 }
+#lay[hidden],
+#lay [hidden],
 #ow[hidden],
 #wx[hidden] {
   display: none;

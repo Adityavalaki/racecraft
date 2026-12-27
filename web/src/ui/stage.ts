@@ -13,12 +13,17 @@ import {
   TE,
   V,
   age,
+  away,
   calm,
   clamp,
   clock,
+  ended,
+  fate,
   flagged,
   lap,
   me,
+  mss,
+  noTime,
   nth,
   plural,
   spd,
@@ -68,32 +73,45 @@ export function duel() {
     const e = du[i],
       d = BY[c],
       o = i ? vs() : me(),
-      gone = o.out || !d.run,
-      T = tel(d, S.t),
-      f = flagged(d);
-    set(e.big, "t", f ? nth(d.fin) : T ? spd(T.v) : "–");
+      garage = d.run && away(d),
+      T = garage ? null : tel(d, S.t),
+      f = flagged(d),
+      lost = fate(d);
+    set(e.big, "t", f ? nth(d.fin) : T ? spd(T.v) : garage ? "0" : "–");
     wide(e.big, f ? 90 : i ? 84 : 112);
     set(
       e.under,
       "t",
-      !f
-        ? T
-          ? `${unit()}, gear ${T.g || 1}`
-          : "No telemetry"
-        : d.fin == 1
-          ? `in ${clock(TE)}`
-          : d.last < N
-            ? `${plural(N - d.last, "lap")} down`
-            : `${(d.T[N] - TE).toFixed(1)} s behind`,
+      !d.run
+        ? lost[0].toUpperCase() + lost.slice(1)
+        : !f
+          ? T
+            ? `${unit()}, gear ${T.g || 1}`
+            : garage
+              ? "In the garage"
+              : "No telemetry"
+          : !R.race
+            ? noTime(o)
+              ? "No time"
+              : mss(o.best)
+            : d.fin == 1
+              ? `in ${clock(TE)}`
+              : d.last < N
+                ? `${plural(N - d.last, "lap")} down`
+                : `${(d.T[N] - TE).toFixed(1)} s behind`,
     );
     e.th.style.setProperty("--v", String(Math.round((T?.th ?? 0) / 7) * 7));
     e.br.style.setProperty("--v", T?.br ? "100" : "0");
     if (e.pick.value != c) e.pick.value = c;
-    set(e.small, "t", gone ? "out" : nth(o.i + 1));
+    set(e.small, "t", o.out ? "out" : noTime(o) ? "no time" : nth(o.i + 1));
     e.h2.style.setProperty("--t", d.gc);
     const a = age(o),
       t = tyre(o);
-    set(e.tyre, "t", gone || t == "?" ? "" : `${TY[t][0]} tyres` + (a == null ? "" : `, ${plural(a, "lap")} old`));
+    set(
+      e.tyre,
+      "t",
+      o.out || garage || t == "?" ? "" : `${TY[t][0]} tyres` + (a == null ? "" : `, ${plural(a, "lap")} old`),
+    );
   });
 }
 
@@ -123,7 +141,7 @@ function mapNames() {
     put: { x: number; y: number; i: number }[] = [];
   if (n)
     for (const { d, out } of [me(), vs(), ...O]) {
-      if (!d.run || out || put.some(q => q.i == d.i) || (n < 2 && !yours(d))) continue;
+      if (out || away(d) || put.some(q => q.i == d.i) || (n < 2 && !yours(d))) continue;
       const i = d.i * 4,
         q = world.pt([L.cars[i], L.cars[i + 1] + 0.06, L.cars[i + 2]]);
       if (!q) continue;
@@ -154,18 +172,27 @@ export function live(dt: number) {
   L.on = S.on && !P.scrub && !document.hidden;
   L.track = V.replay[0];
   if (f == "track") {
-    L.wake = (tel(d, S.t)?.v ?? 0) * 0.9;
+    L.wake = away(d) ? 0 : (tel(d, S.t)?.v ?? 0) * 0.9;
     L.stir = true; // the clock runs, or another second or a recorded place has come in
     const up = 0.045 + FO.PILE();
     for (const q of O) {
       const { i } = q.d,
-        on = q.d.run && !q.out,
+        on = !q.out && !away(q.d),
         { s, p } = track.car(q.d),
         a: Place | undefined = O[q.i - 1];
       if (q.d == d) L.s0 = s;
       L.cars.set([p[0], p[1] + up, p[2], track.dir(s)], i * 4);
       L.size[i] = !on ? 0 : q.d.c == S.sel ? 0.039 : q.d.c == S.riv || q.d.c == P.hov ? 0.034 : 0.027;
-      L.fight[i] = +(!!V.replay[2] && on && S.t < TE && a?.gap != null && q.gap != null && !q.lap && q.gap - a.gap < 1);
+      L.fight[i] = +(
+        !!V.replay[2] &&
+        R.race &&
+        on &&
+        !ended() &&
+        a?.gap != null &&
+        q.gap != null &&
+        !q.lap &&
+        q.gap - a.gap < 1
+      );
     }
     L.place = mapNames;
     return;
@@ -179,8 +206,8 @@ export function live(dt: number) {
   let far = 0;
   const e = 1 - Math.exp(-dt * 8);
   for (const o of O) {
-    const { i, run } = o.d,
-      x = FO.ROADX(o.lap ? FO.TIME.k * 1.02 : FO.gapNow(o) || 0) - FO.CARW() * 0.52,
+    const { i } = o.d,
+      x = FO.ROADX(o.lap || noTime(o) ? FO.TIME.k * 1.02 : (o.gap ?? 0)) - FO.CARW() * 0.52,
       y = FO.RY(FO.ROW[i]);
     let u = L.cars[i * 4],
       v = L.cars[i * 4 + 1];
@@ -193,7 +220,7 @@ export function live(dt: number) {
     far = Math.max(far, Math.abs(u - wasAt[i * 2]), Math.abs(v - wasAt[i * 2 + 1]));
     L.cars[i * 4] = u;
     L.cars[i * 4 + 1] = v;
-    L.size[i] = +(run && !o.out);
+    L.size[i] = +!o.out;
   }
   L.place = sideCars;
   if (far > 0.2 || L.stir || world.busy()) {
@@ -224,7 +251,7 @@ export function tags() {
     ? performance.now()
     : [
         stamp(),
-        S.t >= TE,
+        ended(),
         /^(gap|place|pace)$/.test(f) ? S.hide && lap() : f == "braid" ? lap() : f == "walls" ? V.pedals[0] : 0,
       ].join();
   if (id == placed) return;
@@ -295,7 +322,7 @@ function nearest(ex: number, ey: number) {
     m = 9;
   for (let k = 0; k < FO.NB; k++) {
     const w = FO.BP[k * 4 + 3];
-    if (!w || (!f.full && S.t < TE && FO.BT[k] > S.t)) continue;
+    if (!w || (!f.full && !ended() && FO.BT[k] > S.t)) continue;
     const q = Math.hypot(FO.BP[k * 4] - x, FO.BP[k * 4 + 1] - y) - w;
     if (q < m) {
       m = q;

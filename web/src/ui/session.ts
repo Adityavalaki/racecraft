@@ -14,7 +14,7 @@ import { forget } from "../draw/paint";
 import * as track from "../draw/track";
 import * as world from "../draw/world";
 import * as ask from "../race/ask";
-import { BY, R, S, TE, take } from "../race/engine";
+import { BY, R, S, take } from "../race/engine";
 import { build, type Race } from "../race/race";
 import * as real from "../race/real";
 import * as views from "../views";
@@ -99,7 +99,7 @@ function put(r: Race) {
 /** Some seconds behind the newest one, so that the clock runs on until the next are here. */
 const BEHIND = 10,
   ride = () => {
-    const t = Math.max(0, TE - BEHIND);
+    const t = Math.max(0, R.end - BEHIND);
     if (Math.abs(S.t - t) > BEHIND) S.t = t;
   };
 async function read(id: string, signal?: AbortSignal) {

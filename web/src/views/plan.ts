@@ -6,10 +6,11 @@ import {
   O,
   R,
   S,
-  TE,
   age,
   cap,
   clamp,
+  ended,
+  fate,
   lap,
   me,
   nth,
@@ -96,7 +97,7 @@ export const strategy: Screen = {
   needs: () => ["win"],
   say: () => {
     const c = win().cars[S.sel];
-    if (!c && S.t < TE && !me().out && /[IW]/.test(tyre(me())))
+    if (!c && !ended() && !me().out && /[IW]/.test(tyre(me())))
       return `${nm(S.sel)} is on wet-weather tyres. The model plans dry stops only.`;
     if (!c || me().out) return `No stop left to plan for ${nm(S.sel)}.`;
     const now = c[5][Math.max(0, lap() - c[4])] ?? 0;
@@ -206,7 +207,7 @@ export const tyres: Screen = {
     const o = me(),
       wet = (q: string) => /[IW]/.test(q),
       g = wear(tyre(o), (age(o) ?? 0) + v[0]);
-    if (o.out) return `${nm(S.sel)} is out of the race.`;
+    if (o.out) return `${nm(S.sel)} ${fate(o.d)}.`;
     if (g == null)
       return !wet(tyre(o))
         ? `Nobody measured the tyres ${nm(S.sel)} is on.`

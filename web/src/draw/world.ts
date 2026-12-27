@@ -3,7 +3,7 @@
    Two pictures are on the graphics card at any time: a, where things come from, and b, where they go. Each keeps the session it
    shows, so the picture of one race can fly into that of the next although everything else in the app knows only the new race.
    Without a graphics card (ok is false) nothing here does anything, and the page shows figures instead. */
-import { D, R, TE, calm, clamp, laptel } from "../race/engine";
+import { D, R, calm, clamp, ended, laptel } from "../race/engine";
 import type { Driver, Tel } from "../race/race";
 import { CAR } from "./car";
 import * as FO from "./forms";
@@ -397,7 +397,7 @@ const follow = (s: Side) => {
   if (s.g != now) return;
   s.mat = mat(s.n);
   s.pile = FO.PILE();
-  s.at = FO.form(s.n).full ? 1e10 : L.t >= TE ? 1e8 : L.t; // a lap nobody drove never comes
+  s.at = FO.form(s.n).full ? 1e10 : ended(L.t) ? 1e8 : L.t; // a lap nobody drove never comes
 };
 function load(s: Side, n: FO.Name) {
   const q = FO.fill(n),
@@ -1203,6 +1203,8 @@ export function fresh(again: boolean) {
     const none = !now.road;
     lap = null;
     now = show();
+    L.size.fill(0); // the last session may have had more cars
+    L.cars.fill(0);
     if (none) for (const s of [a, b]) load(s, "blank"); // the first one rises from below
   }
   names();

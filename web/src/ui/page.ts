@@ -2,7 +2,7 @@
    for the next frame only while something moves. */
 import * as FO from "../draw/forms";
 import * as world from "../draw/world";
-import { BY, D, N, O, R, S, TE, V, clamp, clock, doneLap, lap, rank } from "../race/engine";
+import { BY, D, N, O, R, S, TE, V, clamp, clock, doneLap, ended, lap, part, rank } from "../race/engine";
 import * as real from "../race/real";
 import { GROUPS, SCR } from "../views";
 import { $, $$, dress } from "../views/parts";
@@ -15,7 +15,7 @@ import { choose, controls, figure, figureLive, forgetScale, mapLive, panels, sca
 import { LOOK, paintOf } from "./look";
 import { keep } from "./store";
 import { duel, free, live, point, tags, tagsOff } from "./stage";
-import { LAY, P, VIEW, fk, form, mode, rounds, weekends } from "./view";
+import { LAY, P, VIEW, fk, form, mode, rounds, secret, weekends } from "./view";
 import { tell } from "./windows";
 
 /* ---------- the bar: the names stretch or squeeze to fill exactly the room there is */
@@ -167,7 +167,7 @@ export function recolour() {
 }
 /** Before the flag the standings after this very race would give the result away. */
 export const veil = () => {
-  if (FO.hidden() && V.standings[0] == rounds() && rounds() > 1) V.standings[0]--;
+  if (secret() && V.standings[0] == rounds() && rounds() > 1) V.standings[0]--;
 };
 export function hide() {
   S.hide = !S.hide;
@@ -240,12 +240,16 @@ export function slow() {
   if (!R) return;
   rank();
   const l = lap(),
-    end = S.t >= TE,
+    end = ended(),
     k = P.four ? "replay" : S.cur;
   sentence(spoken() || (shut(k) ? "Results stay hidden until the flag" : SCR[k].say(V[k])));
   const w = weekends(),
     v = V.standings[0];
-  set(clockB, "t", w ? `Race ${v}` : end ? "Finished" : R.race ? `Lap ${l}` : clock(S.t));
+  set(
+    clockB,
+    "t",
+    w ? `Race ${v}` : end ? "Finished" : R.race ? `Lap ${l}` : R.knockout ? `Part ${part() + 1}` : clock(S.t),
+  );
   set(
     clockS,
     "h",
@@ -253,7 +257,11 @@ export function slow() {
       ? (R.rounds[v - 1] ?? "")
       : end
         ? clock(TE)
-        : `of ${R.race ? `${N}<i class="lg">, ${clock(S.t)}</i>` : clock(TE)}`,
+        : R.race
+          ? `of ${N}<i class="lg">, ${clock(S.t)}</i>`
+          : R.knockout
+            ? `<i class="lg">of 3, </i>${clock(S.t)}`
+            : `of ${clock(TE)}`,
   );
   seekBar.max = String(w ? rounds() : TE);
   seekBar.min = w ? "1" : "0";

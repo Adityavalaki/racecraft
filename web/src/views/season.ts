@@ -1,5 +1,5 @@
 /* The screens about the season: the championship, the pit crews, teammates, the starts, and what was left in qualifying. */
-import { BY, D, R, S, clamp, cum, mss, nth, plural, share_ } from "../race/engine";
+import { BY, D, R, S, clamp, cum, fate, mss, nth, plural, share_ } from "../race/engine";
 import { champ, dl, drvDial, ln, nm, note, pcOf, pick, rc, spread, svg, teamN, tx, who, type Screen } from "./parts";
 
 const rounds = () => R.rounds.length || 1;
@@ -264,16 +264,23 @@ export const mates: Screen = {
   },
 };
 
+/** the starts of the season so far, and where nobody races there are no others */
+const all = (v: number[]) => !!v[0] || !R.race;
 export const starts: Screen = {
   n: "Starts",
-  k: [pick("Show", ["This race", "The season"]), pick("Season figure", ["Gained", "Against usual"]), null, null],
-  needs: v => (v[0] ? ["starts"] : []),
+  k: [
+    Object.assign(pick("Show", ["This race", "The season"]), { race: 1 as const }),
+    pick("Season figure", ["Gained", "Against usual"]),
+    null,
+    null,
+  ],
+  needs: v => (all(v) ? ["starts"] : []),
   say: v => {
     const x = nm(S.sel);
-    if (!v[0]) {
+    if (!all(v)) {
       const d = BY[S.sel],
         p = d.pos[0];
-      if (p == null) return d.run ? `Nobody noted where ${x} was after lap 1.` : `${x} did not start.`;
+      if (p == null) return d.run ? `Nobody noted where ${x} was after lap 1.` : `${x} ${fate(d)}.`;
       const g = d.grid - p;
       return g
         ? `${x} ${g > 0 ? "made up" : "lost"} ${plural(Math.abs(g), "place")} on the first lap.`
@@ -288,7 +295,7 @@ export const starts: Screen = {
         : `${x} ${g < 0 ? "loses" : "gains"} ${n} places a start this season.`;
   },
   r: (w, h, v) => {
-    if (!v[0]) {
+    if (!all(v)) {
       const a = D.flatMap(d => (d.pos[0] ? [{ d, p: d.pos[0] }] : [])).sort((x, y) => x.d.grid - y.d.grid),
         cw = w / a.length,
         Y = (p: number) => 34 + ((p - 1) / (D.length - 1 || 1)) * (h - 62);
@@ -342,12 +349,13 @@ export const quali: Screen = {
   k: [drvDial("Driver", "sel"), pick("Order by", ["Grid", "Time left"]), null, null],
   needs: () => ["quali"],
   say: () => {
-    const q = R.quali.find(x => x[0] == S.sel);
+    const q = R.quali.find(x => x[0] == S.sel),
+      at = R.qualiAt && ` in ${R.qualiAt}`; // before this weekend's qualifying the last one is shown
     return !q || q[5] == null || !q[7]
-      ? `No complete lap for ${nm(S.sel)}.`
+      ? `No complete lap for ${nm(S.sel)}${at}.`
       : q[5] < 0.005
-        ? `${nm(S.sel)} set all three best sectors on one lap: no time left.`
-        : `${nm(S.sel)} left ${q[5].toFixed(2)} s on the table, ${q[5] - Math.max(...q[7]) < 0.005 ? "all" : "most"} of it in sector ${q[7].indexOf(Math.max(...q[7])) + 1}.`;
+        ? `${nm(S.sel)} set all three best sectors on one lap${at}: no time left.`
+        : `${nm(S.sel)} left ${q[5].toFixed(2)} s on the table${at}, ${q[5] - Math.max(...q[7]) < 0.005 ? "all" : "most"} of it in sector ${q[7].indexOf(Math.max(...q[7])) + 1}.`;
   },
   r: (w, h, v) => {
     const a = R.quali

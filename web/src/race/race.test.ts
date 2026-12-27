@@ -36,6 +36,17 @@ describe("a session made of the server's answer", () => {
     expect(r.drv.map((d) => d.out)).toEqual([false, false, true]);
   });
 
+  it("lets a car that crashed on the first lap race until then, and one that never came not at all", () => {
+    const r = build(replay([
+      car("AAA", 1, 100, 5),
+      car("BBB", 2, 100, 1, { start: [0], end: [null], status: "Retired", stopped: 68 }),
+      car("CCC", 3, 100, 1, { start: [0], end: [null], status: "Did not start", stopped: 68 }),
+    ]));
+    expect(by(r, "BBB")).toMatchObject({ run: true, out: true, off: 68, last: 1 });
+    expect(by(r, "CCC")).toMatchObject({ run: false, out: false, last: 0 });
+    expect(r.LEAD[1]).toBe(100);                                                              // not when BBB would have ended its lap
+  });
+
   it("sorts a practice by the best lap that was not deleted", () => {
     const r = build(replay([
       car("AAA", null, 90, 2, { time: [80, 91], deleted: [1] }),
@@ -43,6 +54,15 @@ describe("a session made of the server's answer", () => {
     ], { session: { ...replay([car("AAA", 1, 1, 1)]).session, session_name: "Practice 1" } }));
     expect(r.race).toBe(false);
     expect([by(r, "AAA").fin, by(r, "BBB").fin]).toEqual([2, 1]);
+  });
+
+  it("ends a lap that ends in the garage when the car is back, not when the feed closes it", () => {
+    const r = build(replay([
+      car("AAA", null, 90, 3, { start: [0, 90, 700], end: [90, 700, 790], runs: [[0, 190], [698, 800]] }),
+      car("BBB", null, 90, 3, { start: [0, 90, 700], end: [90, 700, 790], runs: [[0, 190], [400, 800]] }),  // it went out again
+    ], { session: { ...replay([car("AAA", 1, 1, 1)]).session, session_name: "Practice 1" } }));
+    expect(by(r, "AAA").T).toEqual([0, 90, 190, 790]);
+    expect(by(r, "BBB").T).toEqual([0, 90, 700, 790]);
   });
 
   it("shortens names the way people do", () => {
@@ -130,6 +150,28 @@ describe("who is where", () => {
     expect([E.N, E.TE, E.ended(E.TE)]).toEqual([10, 363, false]);
     E.take(build(live(true)));
     expect([E.N, E.TE, E.ended(E.TE)]).toEqual([3, 300, true]);
+  });
+
+  it("goes on with a live race after the last lap that ended, and knows who does not come round any more", () => {
+    E.take(build(replay([
+      car("AAA", 1, 100, 6),
+      car("BBB", 2, 101, 6, { end: [101, 202, 303, 404, 505, null] }),                        // on its sixth lap
+      car("CCC", 3, 100, 3),                                                                  // not seen for three laps
+    ], { session_key: "live", laps: 50, end: 640 })));
+    expect(E.LEAD[6]).toBe(600);
+    expect(E.LEAD[7]).toBe(Infinity);                                                         // nobody has been there
+    const at = (t: number) => E.order(t).map((o) => [o.d.c, o.out]);
+    expect(at(640)).toEqual([["AAA", false], ["BBB", false], ["CCC", true]]);
+    expect(E.prog(E.BY.AAA!, 640)).toBeCloseTo(6.4);
+    expect(at(290)).toEqual([["AAA", false], ["CCC", false], ["BBB", false]]);                // it was there then
+  });
+
+  it("says a lap time, a gap in thousandths or that there is no time where nobody races", () => {
+    E.take(build(replay([
+      car("AAA", null, 88, 3), car("BBB", null, 90, 3), car("CCC", null, 95, 2, { time: [null, null] }), car("DDD", null, 95, 0, { runs: [] }),
+    ], { session: { ...replay([car("AAA", 1, 1, 1)]).session, session_name: "Practice 1" } })));
+    expect(E.order(200).map(E.gapT)).toEqual(["1:28.000", "+2.000", "No time", "No time"]);
+    expect([E.fate(E.BY.DDD!), E.noTime(E.order(200)[2]!)]).toEqual(["did not take part", true]);
   });
 
   it("keeps the second when the same session comes in again, and your drivers when another one does", () => {

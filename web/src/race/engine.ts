@@ -50,7 +50,7 @@ export function take(r: Race) {
   const front = D.filter(d => d.run).sort((a, b) => (r.race ? a.grid - b.grid : a.i - b.i));
   if (!BY[S.sel]) S.sel = (front.find(d => d.c != S.riv) ?? D[0])?.c ?? "";
   if (!BY[S.riv] || S.riv == S.sel) S.riv = (front.find(d => d.c != S.sel) ?? D[0])?.c ?? "";
-  S.t = again ? clamp(S.t, 0, TE) : 0;
+  S.t = again ? clamp(S.t, 0, Math.max(TE, r.end)) : 0; // cars are still coming home after the flag
   rank();
   return again;
 }
@@ -160,7 +160,8 @@ export function order(t: number): Place[] {
       return;
     }
     o.lap = o.out ? 0 : Math.max(0, Math.floor(L.p - o.p + 1e-6));
-    o.gap = o.out || end ? null : Math.max(0, t - timeAt(L.d, o.p));
+    // after the flag it is what it was at the flag; whoever was lapped has none
+    o.gap = o.out ? null : !end ? Math.max(0, t - timeAt(L.d, o.p)) : o.d.last == N ? o.d.T[N] - TE : null;
   });
   return a;
 }
@@ -264,16 +265,35 @@ export const mss = (s: number | null) =>
   s == null ? "none" : `${(s / 60) | 0}:${(s % 60).toFixed(3).padStart(6, "0")}`;
 export const clock = (s: number) =>
   `${(s / 3600) | 0}:${String(((s / 60) | 0) % 60).padStart(2, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+/** Seconds between two cars: a race is decided by tenths, a lap time by thousandths. */
+export const sec = (v: number) => Math.abs(v).toFixed(R.race ? 1 : 3);
+/** Nobody races, and it has not set a time that counts. */
+export const noTime = (o: Place) => !R.race && o.best == null;
 export const gapT = (o: Place) =>
-  o.out
+  o.out && o.d.run
     ? "Out"
-    : !o.i
-      ? "Leader"
-      : o.lap
-        ? `+${o.lap} lap${o.lap > 1 ? "s" : ""}`
-        : o.gap == null
-          ? ""
-          : "+" + o.gap.toFixed(1);
+    : noTime(o)
+      ? "No time"
+      : o.out
+        ? "Out"
+        : !o.i
+          ? R.race
+            ? "Leader"
+            : mss(o.best)
+          : o.lap
+            ? `+${o.lap} lap${o.lap > 1 ? "s" : ""}`
+            : o.gap == null
+              ? ""
+              : (o.gap < 0 ? "−" : "+") + sec(o.gap);
+/** What became of a car that is not in it any more. */
+export const fate = (d: Driver) =>
+  !R.race
+    ? d.run
+      ? "is out of qualifying"
+      : "did not take part"
+    : /did not start|withdrew/i.test(d.st)
+      ? "did not start"
+      : `is out of the ${R.session.toLowerCase()}`;
 export const nth = (n: number) => n + (["th", "st", "nd", "rd"][((n % 100) >> 3) ^ 1 && n % 10] || "th");
 export const share_ = (p: number) => (p < 0.0005 ? "none" : p < 0.01 ? "under 1%" : Math.round(p * 100) + "%");
 export const plural = (n: number, w: string) => `${n} ${w}${n == 1 ? "" : "s"}`;

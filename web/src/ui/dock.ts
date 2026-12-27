@@ -2,14 +2,35 @@
    the championship it counts weekends. And everything that moves the clock: play, jump, drag. */
 import * as FO from "../draw/forms";
 import * as world from "../draw/world";
-import { BY, D, LEAD, N, O, R, S, TE, V, clamp, clock, doneLap, list, me, mss, nth, order } from "../race/engine";
+import {
+  BY,
+  D,
+  LEAD,
+  N,
+  O,
+  R,
+  S,
+  TE,
+  V,
+  clamp,
+  clock,
+  doneLap,
+  ended,
+  fate,
+  list,
+  me,
+  mss,
+  noTime,
+  nth,
+  order,
+} from "../race/engine";
 import type { Driver } from "../race/race";
 import { $, TY, nm } from "../views/parts";
 import { line, set } from "./dom";
 import { event, spoken } from "./head";
 import { controls, figure } from "./panel";
 import { slow, wake } from "./page";
-import { P, form, noLaps, rounds, weekends } from "./view";
+import { P, form, noLaps, rounds, secret, weekends } from "./view";
 import { tell } from "./windows";
 
 /* ---------- where things stand on the bar: exactly under the picture. Laps, which a race has in common, or else the clock */
@@ -60,7 +81,7 @@ export function dock() {
   ph.style.opacity = none ? "0" : "1";
   rate.hidden = none || wk;
   const x = across(wk ? v / rounds() : R.race ? O[0].p / N : S.t / TE),
-    now = (f.flat && !f.full && !world.busy() && S.t < TE) || form() == "stops";
+    now = (f.flat && !f.full && !world.busy() && !ended()) || form() == "stops";
   ph.style.transform = `translateX(${x.toFixed(1)}px)`;
   nowl.classList.toggle("on", now && !world.turned());
   if (now) nowl.style.transform = `translateX(${x.toFixed(1)}px)`;
@@ -148,6 +169,11 @@ export function dock() {
       g.fillRect((x + X(l - 1)) / 2 - 0.75, y - 9, 1.5, 18);
     }
   } // a thin bar where the driver stopped for tyres
+  if (!wk) {
+    g.globalAlpha = 0.5;
+    g.fillStyle = ink;
+    for (const t of R.parts.slice(1)) g.fillRect(XT(t) - 0.75, y - 16, 1.5, 48); // from here on a qualifying has another part
+  }
   if (!wk)
     for (const [t, red] of marks()) {
       const x = XT(t);
@@ -174,6 +200,8 @@ const marks = () =>
     ...R.neutral.map((f): [number, boolean] => [f[0], f[2] == "red"]),
   ].filter(f => !S.hide || f[0] <= S.t);
 const ticks = (w: number): [number, string][] => {
+  if (R.knockout && !weekends())
+    return R.parts.map((t, k) => [(XT(t) + XT(R.parts[k + 1] ?? TE)) / 2, `Part ${k + 1}`]);
   const [a, b, x]: [number[], number, (v: number) => number] = weekends()
     ? [[1, 5, 10, 15, 20], rounds(), v => across(v / rounds())]
     : R.race
@@ -205,32 +233,39 @@ function inRace() {
       MOM.push({ t: LEAD[l - 1], s: `Most of the field is on ${TY[b][0].toLowerCase()} tyres now` });
     most = b;
   }
-  for (const d of D) if (d.out) MOM.push({ t: d.off, s: `${nm(d.c)} is out of the race` });
+  for (const d of D) if (d.out) MOM.push({ t: d.off, s: `${nm(d.c)} ${fate(d)}` });
   for (const m of R.msg)
     if (m[2] == "time_penalty" && m[0] > 0 && BY[m[4][0]])
       MOM.push({ t: m[0], s: `A ${m[6].match(/(\d+) SECOND/)?.[1] ?? "time"} second penalty for ${nm(m[4][0])}` });
   for (const g of R.grip)
     if (g[0] > 0)
       MOM.push({ t: g[0], s: g[1] ? "Race control calls low grip" : "Race control calls normal grip again" });
-  const w = D.find(d => d.fin == 1);
-  if (w && !R.live) MOM.push({ t: TE, s: `${nm(w.c)} wins in ${R.place}` });
 }
-/* where nobody races: every time somebody goes fastest */
+/* where nobody races: every time somebody goes fastest, and who does not go on to the next part of a qualifying */
 function forTime() {
-  const all = D.flatMap(d => d.lt.map((v, i) => ({ d, v, t: d.T[i + 1], no: d.del.includes(i + 1) })))
-    .filter((q): q is { d: Driver; v: number; t: number; no: boolean } => q.v != null && !q.no)
-    .sort((a, b) => a.t - b.t);
-  let best = Infinity;
-  for (const q of all)
-    if (q.v < best) {
-      best = q.v;
-      MOM.push({ t: q.t, s: `${nm(q.d.c)} is fastest with ${mss(q.v)}` });
+  const laps = D.flatMap(d => d.good.map(([t, v]) => ({ d, t, v }))).sort((a, b) => a.t - b.t),
+    out = (t: number) => order(t).filter(o => o.out && o.d.run);
+  R.parts.forEach((from, k) => {
+    if (k) {
+      const now = out(from),
+        gone = now.slice(0, now.length - out(from - 0.1).length); // those of the parts before stand behind them
+      MOM.push({ t: from, s: `Part ${k + 1} begins${gone.length ? ` without ${list(gone.map(o => o.d.sn))}` : ""}` });
     }
+    let best = Infinity;
+    for (const { d, t, v } of laps)
+      if (t > from && t <= (R.parts[k + 1] ?? Infinity) && v < best) {
+        best = v;
+        MOM.push({ t, s: `${nm(d.c)} is fastest with ${mss(v)}` });
+      }
+  });
 }
 /** Another session is on screen, or the same one has grown. */
 export function fresh() {
   MOM = [{ t: 0.2, s: R.race ? `Lights out in ${R.place}` : `${R.session} in ${R.place} begins` }];
   R.race ? inRace() : forTime();
+  const w = D.find(d => d.fin == 1);
+  if (w?.run && R.done)
+    MOM.push({ t: TE, s: `${nm(w.c)} ${R.race ? "wins" : R.knockout ? "takes pole" : "is fastest"} in ${R.place}` });
   for (const f of R.flags) MOM.push({ t: f[0], s: `Yellow flag in ${count(f[3], "sector")}` });
   for (const f of R.neutral)
     MOM.push({
@@ -250,8 +285,8 @@ export const runEvents = (since: number) => {
 };
 
 /* ---------- moving the clock */
-/** the replay goes on for a moment after the flag; a live session ends now */
-export const until = () => TE + (R.live ? 0 : 6);
+/** the replay goes on until the last car is home, and a moment more; a live session ends now */
+export const until = () => (R.live ? R.end : Math.max(TE, ...D.filter(d => d.run && !d.out).map(d => d.T[d.last])) + 6);
 const move = (t: number) => {
   S.t = clamp(t, 0, until());
   world.L.stir = true;
@@ -270,7 +305,7 @@ export const seek = (t: number, say = "") => {
   tell();
 };
 export const round = (v: number) => {
-  V.standings[0] = clamp(Math.round(v), 1, Math.max(1, rounds() - +FO.hidden()));
+  V.standings[0] = clamp(Math.round(v), 1, Math.max(1, rounds() - +secret()));
   controls();
   slow();
   figure();
@@ -289,7 +324,7 @@ export const seasonOn = () => season && weekends();
 export const runSeason = (dt: number) => {
   if (!seasonOn() || (since += dt) <= 0.55) return;
   since = 0;
-  if (V.standings[0] < rounds() - +FO.hidden()) round(V.standings[0] + 1);
+  if (V.standings[0] < rounds() - +secret()) round(V.standings[0] + 1);
   else {
     season = false;
     icon();
@@ -302,7 +337,7 @@ export const play = (v?: boolean) => {
   } else {
     season = false;
     S.on = v ?? !S.on;
-    if (S.on && S.t >= TE && !R.live) S.t = 0;
+    if (S.on && S.t >= until() && !R.live) S.t = 0;
   }
   icon();
   wake();
@@ -343,10 +378,12 @@ const saysAt = (t: number) => {
   const when = R.race ? `Lap ${lapAt(t)}` : clock(t);
   if (S.hide && t > S.t) return when;
   const a = order(t),
-    i = a.findIndex(o => o.d.c == S.sel);
+    i = a.findIndex(o => o.d.c == S.sel),
+    o = a[i];
+  if (noTime(a[0])) return `${when}. Nobody has a time yet`;
   return (
     `${when}. ${a[0].d.sn} ${R.race ? "leads" : "is fastest"}` +
-    (i ? `, ${a[i].d.sn} ${a[i].out ? "is out" : "is " + nth(i + 1)}` : "")
+    (i ? `, ${o.d.sn} ${o.out ? "is out" : noTime(o) ? "has no time yet" : "is " + nth(i + 1)}` : "")
   );
 };
 const tip = (html: string, x: number) => {

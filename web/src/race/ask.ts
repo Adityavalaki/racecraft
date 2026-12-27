@@ -27,6 +27,11 @@ const part = <T>(
 /** A race counts in its season's numbers; a practice or qualifying shows the season as it stood. */
 const counted = () => (R.race ? "after" : "before");
 const sprint = () => /^sprint/i.test(R.session);
+/** What is only there in a race. */
+const RACE: Partial<Record<Part, string>> = {
+  win: "Pit stops are planned for a race only.",
+  review: "The review is about a race, from the grid to the flag.",
+};
 const stop = (signal: AbortSignal) => {
   const l = lap() - 1; // the laps that are done
   return api.pitWindows(R.id, R.t0 + LEAD[l] + 0.5, signal).then(a => make.windows(a, l));
@@ -37,7 +42,11 @@ const PARTS = {
   crews: part("Reading every pit stop of the season.", s => api.pitCrews(R.id, counted(), s), make.crews),
   mates: part("Comparing the teammates.", s => api.teammates(R.id, counted(), s), make.mates),
   starts: part("Looking through every start.", s => api.starts(R.id, counted(), s), make.starts),
-  quali: part("Looking through qualifying.", s => api.qualifying(R.id, "before", sprint() ? "SQ" : "Q", s), make.qualifying),
+  quali: part(
+    "Looking through qualifying.",
+    s => api.qualifying(R.id, R.knockout ? "after" : "before", sprint() ? "SQ" : "Q", s), // a qualifying on screen counts itself
+    make.qualifying,
+  ),
   review: part("Going through the race.", s => api.raceReview(R.id, counted(), s), make.review),
   title: part("Simulating the rest of the season.", s => api.title(R.id, "before", s), make.title),
   sets: part("Counting the tyre sets.", s => api.tyreSets(R.id, s), make.tyreSets),
@@ -79,6 +88,7 @@ async function send(p: Part) {
 
 /** "" when the answer is here, else what to show in its place. The first to look sends for it. */
 export function lacks(p: Part): string {
+  if (!R.race && RACE[p]) return RACE[p];
   const l = lap();
   if (p == "win" && state.win == "" && !R.win.some(q => q.lap == l - 1)) delete state.win; // every lap has its own
   if (state[p] == null) void send(p);
@@ -93,6 +103,6 @@ export function fresh(again: boolean) {
   state = {};
   const { signal } = here;
   setTimeout(async () => {
-    for (const p of AHEAD) if (!signal.aborted && state[p] == null) await send(p);
+    for (const p of AHEAD) if (!signal.aborted && state[p] == null && (R.race || !RACE[p])) await send(p);
   }, 1500); // the picture first
 }

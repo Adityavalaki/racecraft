@@ -11,22 +11,27 @@ import {
   O,
   R,
   S,
-  TE,
   age,
+  away,
   bests,
   cap,
   clamp,
   cond,
   cum,
   doneLap,
+  ended,
+  fate,
   gapT,
   laptel,
   list,
+  me,
   mss,
   clock,
+  noTime,
   nth,
   pos,
   prog,
+  sec,
   spd,
   tel,
   tyre,
@@ -50,6 +55,8 @@ export interface Dial {
   follows?: boolean;
   get?: () => number;
   set?: (v: number) => void;
+  /** it is only there where somebody wins */
+  race?: 1;
 }
 export interface Screen {
   /** its name in the menu */
@@ -116,28 +123,43 @@ export const who = (c: string): Pick<Driver, "c" | "name" | "sn" | "pc" | "gc"> 
 /* a name in the sentence is a choice: pressing it opens the list of drivers. 0 changes the driver you follow, 1 the one you compare with */
 export const nm = (c: string, k: string | 0 = 0, n = +(c == S.riv)) =>
   `<b data-who="${n}" data-d="${c}" style="--t:${who(c).gc}">${k || who(c).sn}</b>`;
+/** Where nobody races: what to say of a driver without a lap time. */
+export const untimed = () => (ended() ? "set no time" : "has no time yet");
+/** How far behind a car is: behind the leader, the car ahead of it (1) or the driver you follow (2). */
+export const behind = (o: Place, from = 0) => {
+  const to = from == 2 ? me() : from ? O[o.i - 1] : null;
+  if (o.out || o.gap == null || to?.gap == null || (from == 1 && o.lap)) return gapT(o);
+  return o == to ? sec(0) : (o.gap < to.gap ? "−" : "+") + sec(o.gap - to.gap);
+};
 /* two cars in one sentence. It begins with the driver you follow, so that a name keeps its place when the order turns round */
 export const pair = (c: string, e: string): string => {
   const a = O[pos(c)],
     b = O[pos(e)],
     x = nm(c, 0, 0),
     y = nm(e, 0, 1),
-    no = (o: Place) => o.out || !o.d.run,
+    // what became of a car that is out, or has no time; else ""
+    no = (o: Place) => (o.out ? fate(o.d) : noTime(o) ? untimed() : ""),
     at = (o: Place) => nth(o.i + 1),
     first = !a.i && b.i == 1;
-  if (S.t < 4) return `Lights out in ${R.place}`;
-  if (no(a) || no(b))
-    return no(a) && no(b)
-      ? `${x} and ${y} are out of the race`
-      : no(a)
-        ? `${x} is out of the race, ${y} is ${at(b)}`
-        : `${x} is ${at(a)}, ${y} is out of the race`;
-  if (S.t >= TE)
+  if (S.t < 4) return R.race ? `Lights out in ${R.place}` : `${R.session} in ${R.place}`;
+  if (no(a) && no(a) == no(b)) return `${x} and ${y} ${no(a).replace("is", "are").replace("has", "have")}`;
+  if (no(a) || no(b)) return `${x} ${no(a) || "is " + at(a)}, ${y} ${no(b) || "is " + at(b)}`;
+  if (ended() && (R.race || R.knockout)) {
+    const wins = R.race ? "wins" : "takes pole";
     return first
-      ? `${x} wins from ${y}`
+      ? `${x} ${wins} ${R.race ? "from" : "ahead of"} ${y}`
       : a.i
         ? `${x} comes ${at(a)}, ${y} ${at(b)}`
-        : `${x} wins, ${y} comes ${at(b)}`;
+        : `${x} ${wins}, ${y} comes ${at(b)}`;
+  }
+  if (!R.race) {
+    const d = (a.best ?? 0) - (b.best ?? 0);
+    return !d
+      ? `${x} and ${y} are equally fast`
+      : first
+        ? `${x} is fastest, ${sec(d)} s ahead of ${y}`
+        : `${x} is ${sec(d)} s ${d < 0 ? "faster" : "slower"} than ${y}`;
+  }
   const l = Math.floor(Math.abs(a.p - b.p)),
     by = l ? (l == 1 ? "a lap" : l + " laps") : Math.abs((a.gap ?? 0) - (b.gap ?? 0)).toFixed(1) + " s";
   return first ? `${x} leads ${y} by ${by}` : `${x} is ${by} ${a.i < b.i ? "ahead of" : "behind"} ${y}`;
@@ -366,7 +388,7 @@ export function drawMap(c: HTMLCanvasElement, t: number, paint: number) {
   g.globalAlpha = 1;
   const last = (o: Place) => (o.d.c == S.sel ? 2 : o.d.c == S.riv ? 1 : 0); // yours on top
   for (const o of [...O].reverse().sort((a, b) => last(a) - last(b))) {
-    if (o.out) continue;
+    if (o.out || away(o.d)) continue;
     const p = at(far(o.d)),
       f = o.d.c == S.sel,
       e = o.d.c == S.riv,
@@ -579,9 +601,11 @@ export const mark = (x: number | null, q: number, c: string, best: ReturnType<ty
   !x ? "none" : x <= best.b[q] + 0.0005 ? "#b98bff" : x <= best.p[c][q] + 0.0005 ? "#35c46a" : "#e9c93a";
 export const chip = (x: number | null, q: number, c: string, best: ReturnType<typeof bests>) =>
   `<span class="se" style="background:${mark(x, q, c, best)}">${x ? x.toFixed(1) : ""}</span>`;
-/** a driver's best lap so far, of those that count; Infinity before there is one */
+/** a driver's best lap so far, of those that count, in a qualifying of the part that is on; Infinity before there is one */
 export const best = (o: Place) =>
-  Math.min(...o.d.lt.slice(0, doneLap(o)).map((v, i) => (v && !o.d.del.includes(i + 1) ? v : Infinity)));
+  R.race
+    ? Math.min(...o.d.lt.slice(0, doneLap(o)).map((v, i) => (v && !o.d.del.includes(i + 1) ? v : Infinity)))
+    : (o.best ?? Infinity);
 /* the full timing board, when there is room for it */
 export const board = () => {
   const cols = "28px 7px minmax(120px,1.5fr) repeat(4,minmax(66px,1fr)) repeat(3,58px) 58px 50px",
@@ -593,13 +617,12 @@ export const board = () => {
       const d = o.d,
         k = doneLap(o),
         L = Math.max(0, k - 1),
-        p = O[i - 1],
         b = best(o),
         x = (k && d.s[L]) || [null, null, null];
       return row(
         d,
         cols,
-        `<span class="d r">${i + 1}</span><span class="tm"></span><b>${d.sn}</b><span class="r">${gapT(o)}</span><span class="r d">${o.out || !i || o.gap == null || p.gap == null || o.lap ? "" : "+" + (o.gap - p.gap).toFixed(1)}</span><span class="r">${k && d.lt[L] ? mss(d.lt[L]) : ""}</span><span class="r" ${b == all ? `style="color:${CP.best};font-weight:750"` : ""}>${b < 999 ? mss(b) : ""}</span>${x.map((v, q) => chip(v, q, d.c, sectors)).join("")}<span class="c">${o.out ? "" : ty(tyre(o), age(o) ?? "")}</span><span class="r d">${!d.run ? "" : d.pit.filter(q => q <= k).length}</span>`,
+        `<span class="d r">${i + 1}</span><span class="tm"></span><b>${d.sn}</b><span class="r">${gapT(o)}</span><span class="r d">${o.out || !i || o.gap == null || o.lap ? "" : behind(o, 1)}</span><span class="r">${k && d.lt[L] ? mss(d.lt[L]) : ""}</span><span class="r" ${b == all ? `style="color:${CP.best};font-weight:750"` : ""}>${b < 999 ? mss(b) : ""}</span>${x.map((v, q) => chip(v, q, d.c, sectors)).join("")}<span class="c">${o.out ? "" : ty(tyre(o), age(o) ?? "")}</span><span class="r d">${!d.run ? "" : d.pit.filter(q => q <= k).length}</span>`,
         o.out ? "gone" : "",
       );
     }).join("") +

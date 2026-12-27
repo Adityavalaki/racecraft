@@ -10,13 +10,13 @@ import { $, $$, HTOP, VMAX, VMIN, drawMap, pair } from "../views/parts";
 import { app, set, sheet } from "./dom";
 import { firstTwo } from "./head";
 import { followed, place, show, slow } from "./page";
-import { P, VIEW, fk, rounds } from "./view";
+import { P, VIEW, bare, fk, raceOnly, rounds, secret } from "./view";
 
 /* ---------- choices */
 const ctl = (k: string, only?: number[]) =>
   SCR[k].k
     .map((q, i) => {
-      if (!q || (only && !only.includes(i))) return "";
+      if (!q || (only && !only.includes(i)) || (q.race && !R?.race)) return "";
       const v = q.get ? q.get() : V[k][i],
         l = typeof q.l == "function" ? q.l(v) : q.l,
         a = `data-ck="${k}" data-ci="${i}"`;
@@ -45,7 +45,11 @@ export function controls() {
         ? '<div class="ms" hidden></div>'
         : "";
   $("#pick")!.innerHTML = replay ? "" : on;
-  for (const b of $$("#lay [data-l]")) b.setAttribute("aria-pressed", String(b.dataset.l == (P.four ? "four" : m)));
+  $("#lay")!.hidden = bare(); // there is only one way to look at it
+  for (const b of $$("#lay [data-l]")) {
+    b.setAttribute("aria-pressed", String(b.dataset.l == (P.four ? "four" : m)));
+    b.hidden = !!raceOnly() && /model|both/.test(b.dataset.l!); // it has no picture here
+  }
 }
 /** A choice was made; live: a slider is still moving. */
 export function choose(k: string, i: number, v: number, live = false) {
@@ -55,7 +59,7 @@ export function choose(k: string, i: number, v: number, live = false) {
     q.set(v);
     return followed();
   }
-  if (k == "standings" && !i && FO.hidden()) v = Math.min(v, Math.max(1, rounds() - 1));
+  if (k == "standings" && !i && secret()) v = Math.min(v, Math.max(1, rounds() - 1));
   V[k][i] = v;
   if (!live) controls();
   if (k == "timing") place();
@@ -150,9 +154,11 @@ $("#cam")!.addEventListener("click", e => {
 });
 
 /* ---------- figures */
-/** It tells how the race ends, and that is not to be seen yet. */
+/** It tells how the race, or this qualifying, ends, and that is not to be seen yet. */
 export const shut = (k: string) =>
-  !!SCR[k].res && FO.hidden() && !(k == "standings" && V.standings[0] < rounds()) && !(k == "mates" && !V.mates[1]);
+  secret()
+    ? !!SCR[k].res && !(k == "standings" && V.standings[0] < rounds()) && !(k == "mates" && !V.mates[1])
+    : FO.hidden() && R.knockout && k == "quali";
 const COVER =
   '<div class="cov"><p>Results stay hidden until the flag</p><button class="btn" data-show>Show them</button></div>';
 /* next to its picture the review needs only its numbers */
