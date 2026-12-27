@@ -82,20 +82,21 @@ def list_sessions(year: int | None = None, session: str | None = None, limit: in
     else:
         out = []                               # a new lake: nothing ingested yet
 
-    # Live goes at the top when a recording exists, so the interface can offer
+    # Live goes at the top while a session is recorded, so the interface can offer
     # it in the same list as everything else rather than as a separate mode.
-    status = live_store.store.status()
-    if status.get("recording") and _recording_now(status["recording"]):
-        session = status.get("session") or {}
+    if _live_now():
+        from racecraft.live import feed as feed_module
+
+        session = feed_module.current_session()
         out.insert(0, {
             "session_key": live_store.SESSION_KEY,
-            "year": session.get("year") or 0,
-            "round": session.get("round") or 0,
+            "year": session.year if session else 0,
+            "round": session.round_number if session else 0,
             "session": "LIVE",
             "event_name": "Live timing",
             "location": "",
             "country": "",
-            "session_name": session.get("name") or "Live",
+            "session_name": session.session_name if session else "Live",
             "date_utc": "",
             "total_laps": None,
         })
@@ -503,8 +504,8 @@ def data_choice_set(choice: Literal["last5", "season", "everything"] = Query(...
 
 @app.get("/api/live")
 def live_status() -> dict:
-    """Whether live is attached to a recording, and what it has read from it."""
-    return live_store.store.status()
+    """Whether live is attached to a recording, and what it has read from it; now: it is being written."""
+    return {**live_store.store.status(), "now": _live_now()}
 
 
 @app.post("/api/live/attach")
@@ -564,6 +565,14 @@ def _recording_now(recording: str) -> bool:
         return time.time() - Path(recording).stat().st_mtime < LIVE_FRESH_S
     except OSError:
         return False
+
+
+def _live_now() -> bool:
+    """A session is recorded right now. The newest recording says so, not the one live is attached to: that may be of the session before."""
+    from racecraft.live import recorder
+
+    latest = recorder.latest_recording()
+    return latest is not None and _recording_now(str(latest))
 
 
 def _load(session_key: str):

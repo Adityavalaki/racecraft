@@ -197,9 +197,12 @@ class SessionData:
         declared = self.meta.get("start_t")
         candidates = [v for v in (declared, first) if v is not None and np.isfinite(v)]
         self.t_start = float(min(candidates)) if candidates else 0.0
-        # A session with no completed laps has no end yet. One second of range
-        # keeps the clock and every axis built on it from dividing by zero.
-        self.t_end = float(last) if np.isfinite(last) else self.t_start + 1.0
+        # A live session goes on until the last message there is. One with neither that nor a
+        # completed lap has no end yet: one second of range keeps the clock and every axis built
+        # on it from dividing by zero.
+        newest = self.meta.get("newest_t")
+        until = [v for v in (last, newest) if v is not None and np.isfinite(v)]
+        self.t_end = float(max(until)) if until else self.t_start + 1.0
 
         self.heights: list[float] = []         # of the road, one per outline point, in the feed's tenths of a metre
         self.outline = self._build_outline()

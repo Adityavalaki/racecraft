@@ -119,7 +119,7 @@ def test_a_recording_is_parsed_with_the_cache_off_and_handed_to_the_lake_shapes(
 
     live_dir.mkdir(parents=True)
     path = live_dir / "baku.txt"
-    path.write_text("x", encoding="utf-8")
+    path.write_text(RECORDING, encoding="utf-8")
     calls = []
 
     class FakeSession:
@@ -127,8 +127,9 @@ def test_a_recording_is_parsed_with_the_cache_off_and_handed_to_the_lake_shapes(
             calls.append("load")
 
     class FakeLive:
+        _start_date = pd.Timestamp("2026-09-26 13:00")
         def __init__(self, _path): pass
-        def load(self): pass
+        def _load_single_file(self, lines, **_): calls.append(len(lines))
 
     class Off:
         def __enter__(self): calls.append("cache off")
@@ -139,12 +140,16 @@ def test_a_recording_is_parsed_with_the_cache_off_and_handed_to_the_lake_shapes(
     monkeypatch.setattr(fastf1, "get_session", lambda *a: FakeSession())
     monkeypatch.setattr(fastf1.Cache, "disabled", staticmethod(lambda: Off()))
     monkeypatch.setattr(feed_module, "live_t0", lambda *a: None)
-    monkeypatch.setattr(fastf1_source, "extract", lambda ses, key, **kw: {"laps": "parsed"})
+    sessions = pd.DataFrame({"t0_utc": [pd.Timestamp("2026-09-26 13:00", tz="UTC")]})
+    laps = pd.DataFrame({"driver_number": [1], "lap_number": [1], "lap_start_t": [0.0], "lap_end_t": [90.0], "position": [1],
+                         "is_pit_in_lap": [False], "is_pit_out_lap": [False], "deleted": [False], "is_personal_best": [True]})
+    monkeypatch.setattr(fastf1_source, "extract", lambda ses, key, **kw: {"laps": laps, "sessions": sessions})
 
     tables = feed_module.tables_from_recording(path, feed_module.LiveSession(2026, 17, "Race"))
 
-    assert tables == {"laps": "parsed"}
-    assert calls == ["cache off", "load", "cache on"]   # loaded once, with the cache off
+    assert tables["laps"]["lap_end_t"].tolist() == [90.0]
+    assert tables["sessions"]["newest_t"].iloc[0] == 20 * 60, "the clock goes on to the last message"
+    assert calls == [4, "cache off", "load", "cache on"]   # every line, loaded once, with the cache off
 
 
 def test_an_empty_recording_reads_as_not_ready_rather_than_crashing(live_dir):
@@ -191,7 +196,7 @@ def test_the_reader_caches_instead_of_parsing_on_every_request(live_dir, monkeyp
     assert parses["count"] == 2, "force should always re-read"
 
 
-def test_stale_tables_are_re_read(live_dir, monkeypatch):
+def test_tables_are_re_read_once_the_recording_has_grown(live_dir, monkeypatch):
     live_dir.mkdir(parents=True)
     path = live_dir / "baku.txt"
     path.write_text(RECORDING, encoding="utf-8")
@@ -203,6 +208,9 @@ def test_stale_tables_are_re_read(live_dir, monkeypatch):
     live = feed_module.Feed(path=path, session=feed_module.LiveSession(2026, 17, "Race"),
                             interval_s=0.0)
     live.tables()
+    live.tables()
+    assert parses["count"] == 1, "a session that is over is not parsed again and again"
+    path.write_text(RECORDING * 2, encoding="utf-8")
     live.tables()
     assert parses["count"] == 2
 
@@ -295,6 +303,89 @@ def test_a_session_further_away_than_the_window_is_ignored(monkeypatch):
     just_outside = feed_module.current_session(
         datetime(2026, 9, 26, 16, 30, tzinfo=timezone.utc), within=timedelta(hours=4))
     assert just_outside is None
+
+
+def test_a_session_counts_from_shortly_before_its_start_when_asked_to(monkeypatch):
+    """The app must not record the end of the session before as the beginning of the next."""
+    schedule = pd.DataFrame([{
+        "RoundNumber": 17,
+        "Session1": "Practice 1", "Session1DateUtc": pd.Timestamp("2026-09-25 10:30"),
+        **{f"Session{n}": None for n in range(2, 6)}, **{f"Session{n}DateUtc": pd.NaT for n in range(2, 6)},
+    }])
+    monkeypatch.setattr("fastf1.get_event_schedule", lambda *_a, **_k: schedule)
+    monkeypatch.setattr(feed_module, "_use_project_cache", lambda: None)
+
+    def at(hour, minute):
+        return feed_module.current_session(datetime(2026, 9, 25, hour, minute, tzinfo=timezone.utc),
+                                           early=timedelta(minutes=20))
+    assert at(10, 5) is None
+    assert at(10, 15).starts == datetime(2026, 9, 25, 10, 30, tzinfo=timezone.utc)
+    assert at(12, 0).session_name == "Practice 1", "an app that is opened late still records the rest"
+
+
+class _Snapshot:
+    """What the feed sends on connecting: the state of everything."""
+    def __init__(self, status):
+        self.result = {"SessionStatus": {"Status": status}, "Heartbeat": {}}
+
+
+class _Client:
+    """FastF1's client without the network."""
+    messages: list = []
+
+    def __init__(self, filename, filemode, timeout):
+        self.filename, self.filemode, self.timeout = filename, filemode, timeout
+        self._is_connected = False
+
+    def start(self):
+        for message in self.messages:
+            self._on_message(message)
+        self._supervise()
+
+    def _on_message(self, message):
+        self._t_last_message = 0.0
+        with open(self.filename, self.filemode) as out:
+            out.write(f"{getattr(message, 'result', message)}\n")
+
+    def _on_close(self):
+        pass
+
+    def _exit(self):
+        pass
+
+
+def _recorded(path, monkeypatch, *messages):
+    monkeypatch.setattr("fastf1.livetiming.client.SignalRClient", type("Fake", (_Client,), {"messages": messages}))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    client = recorder._client(path, 120, until_over=True)
+    client.start()
+    return client, path.read_text() if path.exists() else ""
+
+
+def test_the_app_stops_recording_when_the_session_is_over(live_dir, monkeypatch):
+    """A recording that goes on after the session keeps "live now" on the shelf for hours."""
+    client, text = _recorded(
+        live_dir / "a.txt", monkeypatch, _Snapshot("Started"),
+        ["SessionStatus", {"Status": "Finished"}, "2026-09-26T13:00:00Z"],         # a part of qualifying ended
+        ["SessionStatus", {"Status": "Finalised"}, "2026-09-26T13:05:00Z"],
+        ["Heartbeat", {}, "2026-09-26T13:05:15Z"])
+    assert client.over
+    assert "Finished" in text and "Finalised" in text
+    assert "Heartbeat', {}, " not in text
+
+
+def test_nothing_of_the_session_before_lands_in_a_recording(live_dir, monkeypatch):
+    client, text = _recorded(live_dir / "b.txt", monkeypatch, _Snapshot("Ends"),
+                             ["Heartbeat", {}, "2026-09-26T09:00:00Z"])
+    assert client.over and text == ""
+
+
+def test_the_clock_of_a_live_session_runs_to_the_last_message(live_dir):
+    live_dir.mkdir(parents=True)
+    path = live_dir / "c.txt"
+    path.write_text(RECORDING + "['Heartbeat', '{}', '']\n", encoding="utf-8")   # a snapshot's line has no time
+    assert feed_module._newest(path, pd.Timestamp("2026-09-26 13:00", tz="UTC")) == 20 * 60
+    assert feed_module._newest(path, pd.NaT) is None
 
 
 def test_recording_asks_for_no_subscription_by_default(live_dir, monkeypatch):

@@ -36,7 +36,7 @@ from __future__ import annotations
 
 import logging
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from racecraft import config
@@ -48,6 +48,8 @@ LIVE_DIR = config.DATA_DIR / "live"
 # deciding the connection is dead rather than the track merely empty.
 SILENCE_TIMEOUT_S = 120
 RECONNECT_WAIT_S = 5
+# F1's words for a session that is over. "Finished" is not one of them: every part of a qualifying ends with it.
+OVER = {"Finalised", "Ends"}
 
 
 def recording_path(name: str | None = None, when: datetime | None = None) -> Path:
@@ -71,6 +73,83 @@ def _empty_token() -> str:
     return ""
 
 
+def _client(path: Path, timeout_s: int, subscription: bool = False, until_over: bool = False):
+    """FastF1's client for the feed, which appends to a file."""
+    import fastf1.livetiming.client as signalr
+
+    if not subscription:
+        signalr.get_auth_token = _empty_token
+    kind = _until_over(signalr.SignalRClient) if until_over else signalr.SignalRClient
+    return kind(filename=str(path), filemode="a", timeout=timeout_s)
+
+
+def _until_over(client: type) -> type:
+    """
+    The client, but it stops by itself: when the session is over, or the connection.
+
+    On connecting the feed sends the state of everything. Between two sessions
+    that is the end of the last one, and nothing of it may land in the
+    recording of the next.
+    """
+    class UntilOver(client):
+        over = closed = False
+
+        def _on_message(self, msg):
+            if self.over:
+                return
+            state = getattr(msg, "result", None)
+            status = state.get("SessionStatus") if state else msg[1] if msg[0] == "SessionStatus" else None
+            self.over = (status or {}).get("Status") in OVER
+            if not (self.over and state):
+                super()._on_message(msg)
+
+        def _on_close(self):
+            super()._on_close()
+            self.closed = self._is_connected = True      # also ends the wait for a connection that never came
+
+        def _supervise(self):
+            self._t_last_message = time.time()
+            while not (self.over or self.closed) and time.time() - self._t_last_message < self.timeout:
+                time.sleep(1)
+            self._exit()
+
+    return UntilOver
+
+
+def watch() -> None:
+    """
+    Records every session from shortly before its start until it is over, for as long as the app runs (D-042).
+
+    Blocks, so it needs a thread of its own. The file is whole after every
+    message, so that thread may end with the app.
+
+    shortcut: recordings stay in data/live, some 3 MB a session; clear out those the lake has when that adds up.
+    """
+    from racecraft.live import feed
+
+    done, wait = None, 10                                # the window first
+    while True:
+        time.sleep(wait)
+        wait = 300
+        try:
+            session = feed.current_session(early=timedelta(minutes=20))
+            if session is None or session == done:
+                continue
+            wait = 60
+            name = session.session_name.lower().replace(" ", "-")
+            path = recording_path(f"{session.year}-{session.round_number:02d}-{name}")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            client = _client(path, SILENCE_TIMEOUT_S, until_over=True)
+            log.info("live timing of %s goes to %s", session.session_name, path)
+            client.start()
+            if not client.over:
+                wait = RECONNECT_WAIT_S                  # dropped, which it does about every two hours
+            elif datetime.now(timezone.utc) > session.starts:
+                done = session
+        except Exception:
+            log.exception("live timing could not be recorded")
+
+
 def record(path: Path | None = None, timeout_s: int = SILENCE_TIMEOUT_S,
            reconnect: bool = True, subscription: bool = False) -> Path:
     """
@@ -84,18 +163,12 @@ def record(path: Path | None = None, timeout_s: int = SILENCE_TIMEOUT_S,
     off by default because the timing stream does not need it, and turning it on
     means an account and a browser round-trip for data that arrives without one.
     """
-    import fastf1.livetiming.client as signalr
-
-    if not subscription:
-        signalr.get_auth_token = _empty_token
-
-    SignalRClient = signalr.SignalRClient
     path = path or recording_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     log.info("recording the live feed to %s", path)
 
     while True:
-        client = SignalRClient(filename=str(path), filemode="a", timeout=timeout_s)
+        client = _client(path, timeout_s, subscription)
         try:
             client.start()
         except KeyboardInterrupt:

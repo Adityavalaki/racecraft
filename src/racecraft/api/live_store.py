@@ -46,6 +46,7 @@ class LiveStore:
     def __init__(self) -> None:
         self._feed: feed_module.Feed | None = None
         self._session: session_store.SessionData | None = None
+        self._tables: dict | None = None         # what it was built from
         self._built_at = 0.0
         self._error: str | None = None
         self._lock = threading.Lock()
@@ -111,7 +112,10 @@ class LiveStore:
         started = time.monotonic()
         try:
             tables = self._feed.tables()
+            if self._session is not None and tables is self._tables:
+                return                                   # nothing has come since
             self._session = session_store.SessionData.from_tables(tables, SESSION_KEY)
+            self._tables = tables
             self._error = None
             log.info("live rebuilt in %.1fs: %d laps", time.monotonic() - started,
                      len(self._session.laps))

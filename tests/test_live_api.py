@@ -154,6 +154,9 @@ def test_the_store_serves_a_session_and_keeps_it_until_it_goes_stale(store, monk
     assert store.session() is first, "rebuilt a session that had not gone stale"
 
     store._built_at = 0.0                       # as if the window had passed
+    assert store.session() is first, "nothing has come since, so there is nothing to build"
+    store._built_at = 0.0
+    store._feed._tables = _live_tables(laps=4)
     assert store.session() is not first
 
 
@@ -221,6 +224,19 @@ def client(store, tmp_path, monkeypatch):
     empty.mkdir()
     monkeypatch.setattr(config, "LAKE_DIR", empty)
     return TestClient(app, base_url="http://127.0.0.1")
+
+
+def test_live_says_when_another_session_is_on_than_the_one_it_shows(client, store, monkeypatch):
+    """The app stays open from one session to the next, still showing the first."""
+    import os
+
+    feed = _attach(store, monkeypatch)
+    assert client.get("/api/live").json()["now"] is True
+    os.utime(feed.path, (1_700_000_000, 1_700_000_000))
+    assert client.get("/api/live").json()["now"] is False
+    (recorder.LIVE_DIR / "next.txt").write_text("['Heartbeat', {}, '2026-09-26T15:00:00.000Z']\n", encoding="utf-8")
+    assert client.get("/api/live").json()["now"] is True
+    assert client.get("/api/sessions").json()[0]["session_name"] == "Race"
 
 
 def test_live_is_offered_in_the_session_list_once_something_is_recorded(client, store, monkeypatch):

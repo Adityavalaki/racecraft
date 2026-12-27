@@ -28,6 +28,7 @@ import html
 import logging
 import os
 import sys
+import threading
 import time
 import urllib.request
 from datetime import datetime
@@ -287,6 +288,8 @@ def _open_window(webview, sock, parts: dict, log_file) -> None:
             auto = AutoSync(sync_view.start, sync_view.status)
             parts["sync"] = auto
             auto.start()
+            from racecraft.live import recorder
+            threading.Thread(target=recorder.watch, name="racecraft-live", daemon=True).start()
         except Exception as error:
             log.exception("could not start")
             window.load_html(failed(f"{type(error).__name__}: {error}", log_file))

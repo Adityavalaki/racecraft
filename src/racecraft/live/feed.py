@@ -9,7 +9,7 @@ which was the point of putting a single session clock underneath all of them.
 
 Two things are deliberately not done here.
 
-*No incremental parsing.* Each refresh re-reads the recording from the start,
+*No incremental parsing.* Each refresh re-reads the current connection from its start,
 because FastF1's parser is built that way and a race's timing data — laps,
 track status, weather, race control, without car telemetry — is a few megabytes,
 not gigabytes. Re-reading it costs a second or two. Parsing incrementally would
@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import threading
 import time
 from dataclasses import dataclass, field
@@ -35,6 +36,7 @@ from pathlib import Path
 import pandas as pd
 
 from racecraft import config
+from racecraft.live import state as state_module
 
 log = logging.getLogger(__name__)
 
@@ -72,18 +74,22 @@ class LiveSession:
     year: int
     round_number: int
     session_name: str
+    starts: datetime | None = field(default=None, compare=False)
 
     @property
     def key(self) -> str:
         return SESSION_KEY
 
 
-def current_session(now: datetime | None = None, within: timedelta = timedelta(hours=4)) -> LiveSession | None:
+def current_session(now: datetime | None = None, within: timedelta = timedelta(hours=4),
+                    early: timedelta | None = None) -> LiveSession | None:
     """
     The session running now, from the published schedule.
 
     `within` is generous on purpose: a session's listed start time is when the
     lights go out, and the feed carries useful data well before and after it.
+    `early` is how long before its start a session counts, when that is not as
+    long as after it.
     """
     import fastf1
 
@@ -101,9 +107,10 @@ def current_session(now: datetime | None = None, within: timedelta = timedelta(h
             starts = pd.Timestamp(starts)
             if starts.tzinfo is None:
                 starts = starts.tz_localize("UTC")
-            distance = abs(starts.to_pydatetime() - now)
-            if distance <= within and (best is None or distance < best[0]):
-                best = (distance, LiveSession(int(now.year), int(event["RoundNumber"]), name))
+            since = now - starts.to_pydatetime()
+            if -(early or within) <= since <= within and (best is None or abs(since) < best[0]):
+                best = (abs(since), LiveSession(int(now.year), int(event["RoundNumber"]), name,
+                                                starts.to_pydatetime()))
     return best[1] if best else None
 
 
@@ -164,27 +171,89 @@ def recording_t0(path: Path) -> pd.Timestamp | None:
     return None
 
 
+def _newest(path: Path, zero) -> float | None:
+    """
+    The second of the last message there is, on the session's clock.
+
+    A live session goes on until then, not only until the last lap somebody
+    finished. The end of the file is enough to find it: a new connection's
+    snapshot has no times, and is about 100 KB.
+    """
+    with path.open("rb") as handle:
+        handle.seek(max(0, path.stat().st_size - 300_000))
+        stamps = re.findall(rb"'(\d{4}-\d\d-\d\dT[\d:.]+)Z'\]", handle.read())
+    if not stamps or pd.isna(zero):
+        return None
+    return (pd.Timestamp(max(stamps).decode(), tz="UTC") - zero).total_seconds()
+
+
 def _as_json(line: str) -> str:
     """FastF1's own repair of a recording line into JSON, so both read the same lines."""
     return line.replace("'", '"').replace("True", "true").replace("False", "false")
 
 
+# What the connections that are over have given. They do not change any more, so they are parsed once.
+_OVER: dict[tuple, dict[str, pd.DataFrame] | NotRecording] = {}
+
+
 def tables_from_recording(path: Path, session: LiveSession,
                           telemetry: bool = False) -> dict[str, pd.DataFrame]:
-    """Parse a recording into the lake's table shapes."""
-    import fastf1
-    from fastf1.exceptions import DataNotLoadedError
-    from fastf1.livetiming.data import LiveTimingData
-
+    """Parse a recording into the lake's table shapes: the last connection, with what the ones before it saw."""
     _use_project_cache()
 
     if not path.exists() or path.stat().st_size == 0:
         raise NotRecording(f"{path} is empty; is the recorder running?")
 
+    race = session.session_name in state_module.RACES
+    parts = state_module.connections(path)
+    tables, waiting = None, None
+    for k in reversed(range(len(parts))):
+        state, lines = parts[k]
+        known = (str(path), k, len(lines), telemetry)
+        part = _OVER.get(known)
+        if part is None:
+            try:
+                part = _connection(path, state, lines, session, telemetry)
+            except NotRecording as error:
+                part = NotRecording(str(error))              # not the one with half a parse in its traceback
+            if k < len(parts) - 1:
+                _OVER[known] = part
+        if isinstance(part, NotRecording):
+            waiting = waiting or part
+        elif tables is None:
+            tables = {name: table.copy() for name, table in part.items()}
+        else:
+            # shortcut: positions and car data of the earlier connections are left out; the feed without an account has none.
+            state_module.join(tables, part)
+    if tables is None:
+        raise waiting
+    state_module.finish(tables, race)
+    tables["sessions"]["newest_t"] = _newest(path, tables["sessions"]["t0_utc"].iloc[0])
+    return tables
+
+
+def _connection(path: Path, state: dict, lines: list[str], session: LiveSession,
+                telemetry: bool) -> dict[str, pd.DataFrame]:
+    """One connection's part of a recording, read by FastF1."""
+    import fastf1
+    from fastf1.exceptions import DataNotLoadedError
+    from fastf1.livetiming.data import LiveTimingData
+
+    race = session.session_name in state_module.RACES
     livedata = LiveTimingData(str(path))
-    livedata.load()
+    # Its own search for the session's start is only for a recording without a state, which knows when it was.
+    livedata._load_single_file(lines, is_first_file=not state, next_line=None)
+    livedata._files_read = True
+    if livedata._start_date is None:
+        raise NotRecording("the recording holds nothing but the state on connecting. Try again in a minute or two")
+    if state:
+        state_module.give(livedata, state, race)
 
     ses = fastf1.get_session(session.year, session.round_number, session.session_name)
+    # FastF1 also asks another server for the result and the first lap's times, at every read. There is no result yet,
+    # and the state has the grid.
+    ses._drivers_results_from_ergast = lambda **_: None
+    ses._add_first_lap_time_from_ergast = lambda: None
     try:
         # Not cached, and this is the whole reason live works at all. FastF1
         # caches a parse by the session's API path, so the first read of a
@@ -197,14 +266,18 @@ def tables_from_recording(path: Path, session: LiveSession,
         # Imported here: it brings FastF1, which only live timing needs, not the app's start.
         from racecraft.ingest import fastf1_source
 
-        return fastf1_source.extract(ses, SESSION_KEY, telemetry=telemetry,
-                                     t0=live_t0(livedata, path))
+        tables = fastf1_source.extract(ses, SESSION_KEY, telemetry=telemetry,
+                                       t0=live_t0(livedata, path))
+        if state:
+            state_module.complete(tables, state, race)
+        return tables
     except DataNotLoadedError as error:
         # The recorder is connected and the feed is arriving, but nobody has
         # completed a timed lap yet, so FastF1 has nothing to hand over. That is
         # the first ten minutes of every session, not a fault.
-        raise NotRecording("no timed lap in the recording yet; the session has "
-                           f"not produced one ({error})") from None
+        log.info("nothing to read yet: %s", error)
+        raise NotRecording("nobody has finished a timed lap since the recording began. "
+                           "Try again in a minute or two") from None
 
 
 @dataclass
@@ -222,20 +295,26 @@ class Feed:
 
     _tables: dict[str, pd.DataFrame] = field(default_factory=dict)
     _read_at: float = 0.0
+    _read_bytes: int = -1
     _error: str | None = None
     _lock: threading.Lock = field(default_factory=threading.Lock)
 
     def tables(self, force: bool = False) -> dict[str, pd.DataFrame]:
         with self._lock:
-            stale = (time.monotonic() - self._read_at) >= self.interval_s
+            # A session that is over stays on screen; its recording is not parsed again and again.
+            stale = (time.monotonic() - self._read_at) >= self.interval_s and self._bytes() != self._read_bytes
             if force or stale or not self._tables:
                 self._refresh()
             if not self._tables and self._error:
                 raise NotRecording(self._error)
             return self._tables
 
+    def _bytes(self) -> int:
+        return self.path.stat().st_size if self.path.exists() else 0
+
     def _refresh(self) -> None:
         started = time.monotonic()
+        self._read_bytes = self._bytes()
         try:
             self._tables = tables_from_recording(self.path, self.session, self.telemetry)
             self._error = None
@@ -251,11 +330,10 @@ class Feed:
 
     def status(self) -> dict:
         """What the interface needs to say whether live is working."""
-        size = self.path.stat().st_size if self.path.exists() else 0
         laps = self._tables.get("laps")
         return {
             "recording": str(self.path),
-            "bytes": size,
+            "bytes": self._bytes(),
             "session": {
                 "year": self.session.year,
                 "round": self.session.round_number,
