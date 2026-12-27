@@ -1,11 +1,11 @@
 /* More than one window. The main one has the clock, the session and the look; every other shows one screen and follows it. All
    windows of the app share one browser profile, so they reach each other over a channel, without the server. */
-import { BY, R, S } from "../race/engine";
+import { BY, R, S, V } from "../race/engine";
 import { $ } from "../views/parts";
 import { seek, setRate } from "./dock";
 import { toast } from "./dom";
 import { PRESS } from "./keys";
-import { figure } from "./panel";
+import { choose, figure } from "./panel";
 import { LOOK, setLook } from "./look";
 import { followed, hide, slow, wake } from "./page";
 import { open as openSession } from "./session";
@@ -23,12 +23,16 @@ interface State {
   mph: boolean;
   dark: boolean;
   cb: boolean;
+  /** the choices of the replay: what the road shows, names, close fights */
+  replay: number[];
 }
 type Word =
   | ({ kind: "state" } & State)
   | { kind: "ask"; t: number; sel: string; riv: string }
   | { kind: "press"; code: string; shift: boolean }
-  | { kind: "hello" };
+  | { kind: "hello" } // a window is here
+  | { kind: "call" } // the main one is here, or here again: who else is?
+  | { kind: "gone" }; // and now it is not
 
 const air = typeof BroadcastChannel == "undefined" ? null : new BroadcastChannel("racecraft"),
   post = (w: Word) => air?.postMessage(w),
@@ -42,11 +46,13 @@ const air = typeof BroadcastChannel == "undefined" ? null : new BroadcastChannel
     hide: S.hide,
     mph: S.mph,
     ...LOOK,
+    replay: V.replay,
   });
 let others = false, // a window has said hello
   taking = false, // what changes now came from the main window
   got = false,
   said = "",
+  road = "", // the main window's choices of the replay, as they came the last time
   latest: State | null = null;
 /** Something changed here: the main window says so, another one asks for it. */
 export const tell = () => {
@@ -89,17 +95,29 @@ async function obey(m: State) {
     if (other(m)) pair(m);
     if (Math.abs(S.t - m.t) > (m.on ? 0.25 + 0.3 * S.rate : 0.05)) seek(m.t);
     if (m.dark != LOOK.dark || m.cb != LOOK.cb) setLook({ dark: m.dark, cb: m.cb });
+    if (road != (road = m.replay.join())) m.replay.forEach((v, i) => v != V.replay[i] && choose("replay", i, v));
   } finally {
     taking = false;
     got = true;
   }
   wake();
 }
+/** The clock is in the main window: without it nothing moves here. */
+let alone = false;
+const leave = (gone: boolean) => {
+  if (gone == alone) return;
+  alone = gone;
+  if (gone) S.on = false;
+  toast(gone ? "The main window is closed. This one waits for it" : "", gone);
+};
 if (air)
   air.onmessage = ({ data: m }: MessageEvent<Word>) => {
     if (SOLO) {
-      if (m?.kind == "state") void obey(m);
-      return;
+      if (m?.kind == "call") hello();
+      if (m?.kind == "gone") leave(true);
+      if (m?.kind != "state") return;
+      leave(false);
+      return void obey(m);
     }
     if (m?.kind == "hello") {
       others = true;
@@ -114,7 +132,9 @@ if (air)
   };
 /** A window of its own says that it is there, once it can show something. */
 export const hello = () => post({ kind: "hello" });
-if (!SOLO)
+if (!SOLO) {
+  post({ kind: "call" });
+  addEventListener("pagehide", () => post({ kind: "gone" }));
   setInterval(() => {
     if (!others || !R) return;
     const s = JSON.stringify(state());
@@ -122,6 +142,7 @@ if (!SOLO)
     said = s;
     tell();
   }, 200);
+}
 
 /** The screen that is on, in a window of its own. The app makes that window; a browser opens one itself. */
 export async function openWindow() {

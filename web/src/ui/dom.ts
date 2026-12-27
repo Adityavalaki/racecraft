@@ -27,12 +27,13 @@ export const plain = (h: string) => h.replace(/<[^>]+>/g, "");
 export const CROSS = '<svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg>';
 
 let gone = 0;
-/** A short word about what just happened. */
-export const toast = (t: string) => {
+/** A short word about what just happened; stay: until the next one. No words take it away. */
+export const toast = (t: string, stay = false) => {
   const e = $("#toast")!;
-  e.textContent = t;
   e.togglePopover(false);
-  e.togglePopover(true); // above every dialog that is open
   clearTimeout(gone);
-  gone = window.setTimeout(() => e.togglePopover(false), 2300);
+  if (!t) return;
+  e.textContent = t;
+  e.togglePopover(true); // above every dialog that is open
+  if (!stay) gone = window.setTimeout(() => e.togglePopover(false), Math.max(2300, t.length * 60)); // time to read it
 };

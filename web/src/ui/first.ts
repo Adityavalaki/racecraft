@@ -73,10 +73,16 @@ function draw() {
 }
 const fetchIt = () => {
   trouble = "";
-  bring(plan).catch((e: Error) => {
-    trouble = e.message;
-    renew();
-  });
+  saved = plan;
+  bring(plan).then(
+    () => R && toast("It downloads while you watch. Settings says how far it is"),
+    (e: Error) => {
+      saved = null; // so that it can be chosen again
+      trouble = e.message;
+      if (R) toast(`The download did not start: ${trouble}`);
+      renew();
+    },
+  );
 };
 /** The questions, from the first one. */
 export async function open() {
@@ -107,11 +113,7 @@ el.addEventListener("close", () => {
   play(!calm);
 });
 async function next(by: number) {
-  if (steps[at] == "data" && by == 1 && plan != saved) {
-    fetchIt();
-    if (R) toast("It downloads while you watch. Settings says how far it is");
-    saved = plan;
-  }
+  if (steps[at] == "data" && by == 1 && plan != saved) fetchIt();
   if (steps[at] == "wait") {
     const id = newest();
     if (!id) return;

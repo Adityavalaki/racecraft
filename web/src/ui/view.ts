@@ -193,7 +193,7 @@ export const form = (): Name => {
   const { f, of } = VIEW[S.cur];
   if (P.shelf) return "shelf";
   if (bare() && !P.first) return "track";
-  if (P.first || P.four || app.dataset.mode == "figures" || (of && lacks(of))) return "blank";
+  if (!R || P.first || P.four || app.dataset.mode == "figures" || (of && lacks(of))) return "blank";
   if (S.cur == "quali" && R.knockout && hidden()) return "blank"; // it is about this very session
   return typeof f == "function" ? f() : f;
 };

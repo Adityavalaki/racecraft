@@ -45,9 +45,12 @@ export async function lists() {
   );
   SESSIONS = await api.sessions();
 }
-/** What to open when nobody chose: what is live, else the newest race. */
-export const newest = () =>
-  (SESSIONS.find(s => s.session_key == LIVE_KEY) ?? SESSIONS.find(s => s.session == "R") ?? SESSIONS[0])?.session_key;
+/** What to open when nobody chose, the best first: what is live, the races, all the rest, each from the newest on. */
+export const best = () => {
+  const rank = (s: SessionSummary) => (s.session_key == LIVE_KEY ? 0 : s.session == "R" ? 1 : 2);
+  return [...SESSIONS].sort((a, b) => rank(a) - rank(b)).map(s => s.session_key);
+};
+export const newest = (): string | undefined => best()[0];
 /** "São Paulo", as the calendar has it */
 export const short = (event: string) => event.replace(/ Grand Prix$/, "");
 

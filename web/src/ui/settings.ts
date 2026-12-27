@@ -71,14 +71,19 @@ const progress = () => {
   const s = SYNC,
     now = coming(),
     left = s?.items.filter(i => /pending|ingesting/.test(i.state)).length ?? 0,
-    none = s?.counts.locked ?? 0;
+    { locked = 0, failed = 0, busy = 0 } = s?.counts ?? {},
+    missing = [
+      locked && `No free source has ${plural(locked, "session")} yet.`,
+      failed && `${plural(failed, "session")} did not come.`,
+      busy && `Another program is fetching ${plural(busy, "session")}.`,
+    ].filter(Boolean);
   if (s?.state == "planning") return "Looking for what there is.";
   if (loading())
     return now
       ? `${short(now.event)} ${now.season}, ${now.name.toLowerCase()}, is arriving. ${left > 1 ? `${left - 1} more to come.` : "It is the last one."}`
       : "Almost done.";
   if (s?.state == "failed") return `The last download stopped: ${s.error ?? "nobody knows why"}`;
-  if (none) return `No free source has ${plural(none, "session")} yet. Racecraft asks again each time.`;
+  if (missing.length) return `${missing.join(" ")} Racecraft asks again each time.`;
   return s?.state == "done" ? "Everything you chose is here." : "";
 };
 let plan: DataChoice | null = null, // what is chosen, once the server has said
@@ -230,7 +235,9 @@ const SECT: Record<string, [string, () => string]> = {
       ) +
       so(
         "Your data",
-        "It keeps no personal data and answers this computer only, unless it is opened to the network on purpose.",
+        /^(localhost|127\.|\[::1)/.test(location.hostname)
+          ? "It keeps no personal data and answers this computer only, unless it is opened to the network on purpose."
+          : "It keeps no personal data. It is open to the network now: whoever is in it can use this page.",
       ) +
       so(
         "First start",

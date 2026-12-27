@@ -1,4 +1,5 @@
 /* The start. Every lamp is one real step. The app comes up behind them with its first session; before that nothing in it can be pressed. */
+import { HttpError } from "./api";
 import * as world from "./draw/world";
 import { R, S, calm } from "./race/engine";
 import { SCR } from "./views";
@@ -8,7 +9,7 @@ import { app, head, line, nav, now, sheet, toast, tower } from "./ui/dom";
 import * as first from "./ui/first";
 import { LOOK, paintOf } from "./ui/look";
 import { fit, fitNav, go, place, show, slow } from "./ui/page";
-import { lists, look, newest, open } from "./ui/session";
+import { best, lists, look, open } from "./ui/session";
 import { restore } from "./ui/settings";
 import "./ui/shelf";
 import { kept } from "./ui/store";
@@ -31,6 +32,12 @@ async function sure<T>(f: () => Promise<T>): Promise<T> {
       await wait(2000);
     }
 }
+
+/** The server has this session but cannot show it, a live one that is not ready or a broken one: then the next one is opened. */
+const refused = (e: Error) => {
+  if (e instanceof HttpError && e.status < 500) return false;
+  throw e;
+};
 
 async function start() {
   const began = now();
@@ -63,8 +70,8 @@ async function start() {
   lamp(2); // what there is
   P.first = !SOLO && !kept().first; // the first start comes next, and there is only the ground behind it
   const wanted = new URLSearchParams(location.search).get("session") ?? "",
-    id = SOLO && /^[A-Za-z0-9_]{1,40}$/.test(wanted) ? wanted : newest();
-  if (id) await sure(() => open(id));
+    all = SOLO && /^[A-Za-z0-9_]{1,40}$/.test(wanted) ? [wanted, ...best()] : best();
+  for (const id of all) if (await sure(() => open(id).catch(refused))) break;
   app.inert = false;
   if (!P.first) app.classList.remove("away");
   lamp(3); // the session
