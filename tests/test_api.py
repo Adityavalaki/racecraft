@@ -441,6 +441,46 @@ def test_flags_become_periods_with_a_start_and_an_end():
     assert replay_view.neutral_periods(status, 50, 400) == [[10.0, 45.0, "vsc"], [150.0, 210.0, "sc"], [210.0, 350.0, "red"]]
 
 
+def test_a_red_flag_infringement_is_no_red_flag():
+    status = pd.DataFrame([(100, "5"), (160, "1"), (300, "5"), (900, "1")], columns=["t", "status"])
+    said = pd.DataFrame([(100, "RED FLAG"), (300, "INCIDENT INVOLVING CAR 25 (HER) NOTED - RED FLAG INFRINGEMENT (12:42:08)")],
+                        columns=["t", "message"])
+    assert replay_view.neutral_periods(replay_view._real_red(status, said), 0, 1000) == [[100.0, 160.0, "red"]]
+
+
+def test_the_rear_wing_before_2026_and_overtake_mode_since_are_one_switch():
+    said = pd.DataFrame([(10, "DRS ENABLED"), (20, "DRS DISABLED IN ZONE 1"), (30, "DRS DISABLED"), (40, "OVERTAKE ENABLED")],
+                        columns=["t", "message"])
+    assert replay_view._switches(said, 0, r"(?:OVERTAKE|DRS) ENABLED", r"(?:OVERTAKE|DRS) DISABLED") == [[10, 1], [30, 0], [40, 1]]
+
+
+def test_a_part_of_qualifying_ends_with_its_flag_and_not_with_a_red_one():
+    said = pd.DataFrame([(5, "GREEN LIGHT - PIT EXIT OPEN"), (600, "RED FLAG"), (900, "GREEN LIGHT - PIT EXIT OPEN"),
+                         (1500, "CHEQUERED FLAG"), (1980, "GREEN LIGHT - PIT EXIT OPEN"), (2300, "RED FLAG"),
+                         (2400, "SESSION WILL NOT BE RESUMED"), (2900, "GREEN LIGHT - PIT EXIT OPEN"), (3600, "CHEQUERED FLAG")],
+                        columns=["t", "message"])
+    assert replay_view._parts(said, 0) == [0.0, 1980.0, 2900.0]
+    assert replay_view._parts(said.iloc[:0], 0) == [0.0]
+
+
+def test_a_car_is_out_from_leaving_the_pits_until_it_is_back():
+    t = np.arange(0.0, 2000.0, 0.5)
+    out = ((t > 100) & (t < 400)) | ((t > 1000) & (t < 1300))        # drives twice; between them it stands in its garage
+    data = SimpleNamespace(t_start=0.0, t_end=2000.0,
+                           car={4: SimpleNamespace(t=t, values={"speed": np.where(out, 200 + 50 * np.sin(t), 0.0)})})
+    nan = float("nan")
+    laps = pd.DataFrame({"lap_start_t": [100, 190, 280, 1000, 1100, 1200], "lap_end_t": [190, 280, 400, 1100, 1200, 1290],
+                         "pit_out_t": [100, nan, nan, 1000, nan, nan], "pit_in_t": [nan, nan, 398, nan, nan, nan]}, dtype=float)
+    assert replay_view._runs(data, 4, laps, 0.0) == [[100.0, 398.0], [1000.0, 1299.5]]     # the feed lost when it came back
+    assert replay_view._runs(data, 4, None, 0.0) == []
+
+
+def test_a_car_stopped_when_it_moved_for_the_last_time():
+    channel = SimpleNamespace(t=np.array([10.0, 20.0, 30.0, 40.0, 50.0]), values={"speed": np.array([0, 200, 80, 3, 0])})
+    assert replay_view._stopped(SimpleNamespace(car={4: channel}), 4, 5.0) == 25.0
+    assert replay_view._stopped(SimpleNamespace(car={}), 4, 5.0) is None                    # no telemetry: nobody knows
+
+
 def test_the_map_is_there_although_positions_stop_before_the_fastest_laps(client):
     """BUG-021: Monaco 2026 lost its positions after six minutes, and with them its map."""
     data = session_store.load(KEY)

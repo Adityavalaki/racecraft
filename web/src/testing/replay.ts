@@ -9,7 +9,7 @@ export function car(code: string, grid: number | null, pace: number, laps: numbe
     grid, position: null, classified: null, status: "Finished",
     start: each.map((i) => i * pace), end: each.map((i) => (i + 1) * pace), tyre: "S".repeat(laps), age: each.map((i) => i + 1),
     time: each.map(() => pace), sectors: each.map(() => [pace / 4, pace / 2, pace / 4]), place: each.map(() => null),
-    pit: [], deleted: [],
+    pit: [], deleted: [], runs: null, stopped: null,
     trace: { lap: 1, time: pace, t: [0, pace / 2, pace], speed: [100, 200, 100], throttle: [0, 100, 0], brake: [1, 0, 1], gear: [2, 6, 2] },
     ...more,
   };
@@ -24,7 +24,7 @@ export function replay(drivers: ReplayDriver[], more: Partial<Replay> = {}): Rep
     sources: ["openf1"], positions: true, t0: 3600, end: Math.max(...drivers.flatMap((d) => d.end.map((v) => v ?? 0))) + 60, laps,
     track: { length_m: 1000, rotation_deg: 0, x: [0, 2500, 2500, 0], y: [0, 0, 2500, 2500], z: [5, 5, 15, 5] },
     corners: [{ name: "1", x: 2500, y: 0, at: 0.25 }],
-    drivers, messages: [], weather: [], yellow: [], neutral: [], grip: [], overtake: [],
+    drivers, parts: [], messages: [], weather: [], yellow: [], neutral: [], grip: [], overtake: [],
     ...more,
   };
 }
@@ -58,6 +58,7 @@ export const SESSIONS: Record<string, Parameters<typeof replay>> = {
     car("AAA", 1, 90, 3), car("BBB", 2, 91, 0, { status: "Did not start", trace: null }),
   ], { corners: [] }],
   "a qualifying": [[
-    car("AAA", null, 90, 4), car("BBB", null, 91, 3, { time: [null, 88, null] }), car("CCC", null, 92, 0, { status: "" }),
-  ], { session_key: "2026_20_Q", session: { year: 2026, round: 20, event_name: "Test Grand Prix", session_name: "Qualifying", location: "Testville", date_utc: null } }],
+    car("AAA", null, 90, 4, { runs: [[0, 180], [200, 360]] }), car("BBB", null, 91, 3, { time: [null, 88, null], runs: [[0, 273]] }),
+    car("CCC", null, 92, 0, { status: "", runs: [] }),
+  ], { session_key: "2026_20_Q", parts: [0, 150, 300], session: { year: 2026, round: 20, event_name: "Test Grand Prix", session_name: "Qualifying", location: "Testville", date_utc: null } }],
 };

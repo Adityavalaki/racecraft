@@ -12,7 +12,8 @@ export let N = 1;
 export let LEAD: number[] = [0];
 export let TE = 1;
 
-/** A car at one moment: its place from 0, how far it is in laps, whether it stopped, laps and seconds behind the leader. */
+/** A car at one moment: its place from 0, how far it is in laps, whether it stopped, laps and seconds behind the leader. Where
+    nobody races, the lap time that gives the place, how much slower it is than the fastest, and out: knocked out of qualifying. */
 export interface Place {
   d: Driver;
   i: number;
@@ -20,6 +21,7 @@ export interface Place {
   out: boolean;
   lap: number;
   gap: number | null;
+  best: number | null;
 }
 export const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 /** t the second, on: playing, rate: how fast; sel the driver you follow and riv the one you compare with; cur the screen;
@@ -63,36 +65,102 @@ export const find = (a: number[], v: number) => {
   }
   return lo + (v - a[lo]) / (a[hi] - a[lo] || 1);
 };
-const slot = (d: Driver) => (-d.grid * 8) / R.len; // eight metres a grid slot
+/** The session is over at this second. A live one never is before its last flag, also at the newest second. */
+export const ended = (t = S.t) => t >= TE && R.done;
+const slot = (d: Driver) => (R.race ? (-d.grid * 8) / R.len : 0); // eight metres a grid slot
 /** How far a car is, in laps. */
 export const prog = (d: Driver, t: number) => {
-  if (t <= 0) return slot(d);
+  if (t <= d.T[0]) return slot(d);
   if (t >= d.T[d.last]) return d.last;
   const i = Math.min(d.last - 1, Math.floor(find(d.T, t))),
-    u = find(d.q, (t - d.T[i]) / (d.T[i + 1] - d.T[i])) / (d.q.length - 1),
+    f = d.F[i],
+    j = t < f[1] ? 0 : t < f[2] ? 1 : 2, // which sector it is in
+    w = R.cut[j] + clamp((t - f[j]) / (f[j + 1] - f[j])) * (R.cut[j + 1] - R.cut[j]),
     o = i ? 0 : slot(d);
-  return i + o + (1 - o) * u;
+  return i + o + (1 - o) * (find(R.pace, w) / (R.pace.length - 1));
 };
 /** When it was that far. */
 export const timeAt = (d: Driver, p: number) => {
   if (p >= d.last) return d.T[d.last];
   if (p < 0) return 0;
   const i = Math.floor(p),
-    k = (p - i) * (d.q.length - 1),
-    j = Math.floor(k),
-    f = d.q[j] + (d.q[Math.min(j + 1, d.q.length - 1)] - d.q[j]) * (k - j);
-  return d.T[i] + f * (d.T[i + 1] - d.T[i]);
+    n = R.pace.length - 1,
+    k = (p - i) * n,
+    a = Math.floor(k),
+    w = R.pace[a] + (R.pace[Math.min(a + 1, n)] - R.pace[a]) * (k - a),
+    j = w < R.cut[1] ? 0 : w < R.cut[2] ? 1 : 2,
+    f = d.F[i];
+  return f[j] + ((w - R.cut[j]) / (R.cut[j + 1] - R.cut[j])) * (f[j + 1] - f[j]);
 };
-export function order(t: number): Place[] {
-  const a = D.map(
-    (d): Place => ({ d, i: 0, p: prog(d, t), out: !d.run || (d.out && t >= d.T[d.last]), lap: 0, gap: null }),
+/** Where nobody races: it is in its garage, or not there at all. */
+export const away = (d: Driver, t = S.t) => !R.race && !d.runs.some(q => t >= q[0] && t <= q[1]);
+/** The part of a qualifying that is on, from 0. */
+export const part = (t = S.t) =>
+  Math.max(
+    0,
+    R.parts.findLastIndex(p => t >= p),
   );
-  t >= TE ? a.sort((x, y) => x.d.fin - y.d.fin) : a.sort((x, y) => +x.out - +y.out || y.p - x.p);
+/** Where nobody races, the best lap so far gives the place: in a qualifying the best of the part that is on, or of the last one a car
+    was in. After each part the slowest are out, so that ten are left for the last. */
+function byTime(t: number): Place[] {
+  let field = D.filter(d => d.run),
+    gone: Place[] = [];
+  const at = (d: Driver, best = Infinity, out = false): Place => ({
+    d,
+    i: 0,
+    p: prog(d, t),
+    out,
+    lap: 0,
+    gap: null,
+    best: best < Infinity ? best : null,
+  });
+  for (let k = 0; ; k++) {
+    const to = Math.min(t, R.parts[k + 1] ?? Infinity),
+      b = new Map(
+        field.map(d => {
+          let q = [Infinity, 0]; // the lap time, and when it was set: the first of two equal ones is ahead
+          for (const [when, s] of d.good) if (when > R.parts[k] && when <= to && s < q[0]) q = [s, when];
+          return [d, q];
+        }),
+      ),
+      time = (d: Driver) => b.get(d)!;
+    field.sort((x, y) => time(x)[0] - time(y)[0] || time(x)[1] - time(y)[1]); // without a time they stay as they were
+    if (!(t >= R.parts[k + 1])) {
+      const a = [...field.map(d => at(d, time(d)[0])), ...gone];
+      if (ended(t)) {
+        a.sort((x, y) => x.d.fin - y.d.fin);
+        for (const o of a) o.out = false;
+      }
+      return [...a, ...D.filter(d => !d.run).map(d => at(d, Infinity, true))];
+    }
+    const on = k ? 10 : Math.ceil((D.length + 10) / 2);
+    gone = [...field.slice(on).map(d => at(d, time(d)[0], true)), ...gone];
+    field = field.slice(0, on);
+  }
+}
+export function order(t: number): Place[] {
+  const a = !R.race
+      ? byTime(t)
+      : D.map((d): Place => ({
+          d,
+          i: 0,
+          p: prog(d, t),
+          out: !d.run || t >= d.off,
+          lap: 0,
+          gap: null,
+          best: null,
+        })),
+    end = ended(t);
+  if (R.race) end ? a.sort((x, y) => x.d.fin - y.d.fin) : a.sort((x, y) => +x.out - +y.out || y.p - x.p);
   const L = a[0];
   a.forEach((o, i) => {
     o.i = i;
+    if (!R.race) {
+      o.gap = o.best != null && L.best != null ? o.best - L.best : null;
+      return;
+    }
     o.lap = o.out ? 0 : Math.max(0, Math.floor(L.p - o.p + 1e-6));
-    o.gap = o.out || t >= TE ? null : Math.max(0, t - timeAt(L.d, o.p));
+    o.gap = o.out || end ? null : Math.max(0, t - timeAt(L.d, o.p));
   });
   return a;
 }
@@ -106,7 +174,7 @@ export const doneLap = (o: Place) => Math.min(o.d.last, Math.max(0, Math.floor(o
 export const tyre = (o: Place) => o.d.tyre[Math.min(doneLap(o), o.d.tyre.length - 1)] || "?";
 export const age = (o: Place) => o.d.age[Math.min(doneLap(o), o.d.age.length - 1)] ?? null;
 /** It has taken the flag. */
-export const flagged = (d: Driver) => d.run && !d.out && S.t >= d.T[d.last];
+export const flagged = (d: Driver) => d.run && !d.out && R.done && (R.race ? S.t >= d.T[d.last] : S.t >= TE);
 
 /** Runs on one set of tyres: [letter, first lap, last lap]. */
 export const stints = (d: Driver) => {
@@ -144,7 +212,7 @@ export const bests = () => {
     const own = (p[d.c] = [9e9, 9e9, 9e9]);
     for (let i = 0; i < d.s.length && d.T[i + 1] <= S.t; i++)
       d.s[i].forEach((x, k) => {
-        if (x) {
+        if (x && !d.del.includes(i + 1)) {
           b[k] = Math.min(b[k], x);
           own[k] = Math.min(own[k], x);
         }
@@ -187,7 +255,7 @@ export const cond = (t: number) => {
     over: atT(R.over, t)?.[1] ?? null,
     yellow: y ? y[3] : null,
     stop: n ? n[2] : null,
-    end: t >= TE,
+    end: ended(t),
   };
 };
 
@@ -218,8 +286,7 @@ export const cap = (s: string | null) =>
       s
         .slice(1)
         .toLowerCase()
-        .replace(/\bfia\b/g, "FIA")
-        .replace(/\bf1\b/g, "F1")
+        .replace(/\b(fia|f1|drs|vsc|sc|dnf|tv)\b|\((\w{3})\)/g, x => x.toUpperCase())
     : "";
 export const cum = (a: number[], r: number) => a.slice(0, r).reduce((x, y) => x + y, 0);
 export const spd = (v: number) => Math.round(S.mph ? v * 0.6214 : v);

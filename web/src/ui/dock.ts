@@ -205,7 +205,7 @@ function inRace() {
       MOM.push({ t: LEAD[l - 1], s: `Most of the field is on ${TY[b][0].toLowerCase()} tyres now` });
     most = b;
   }
-  for (const d of D) if (d.out) MOM.push({ t: d.T[d.last], s: `${nm(d.c)} is out of the race` });
+  for (const d of D) if (d.out) MOM.push({ t: d.off, s: `${nm(d.c)} is out of the race` });
   for (const m of R.msg)
     if (m[2] == "time_penalty" && m[0] > 0 && BY[m[4][0]])
       MOM.push({ t: m[0], s: `A ${m[6].match(/(\d+) SECOND/)?.[1] ?? "time"} second penalty for ${nm(m[4][0])}` });

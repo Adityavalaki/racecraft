@@ -67,6 +67,10 @@ export interface ReplayDriver {
   /** laps that ended in the pits, and laps whose time was deleted */
   pit: number[];
   deleted: number[];
+  /** where nobody races: from when to when it was on the track. Between them it is in its garage */
+  runs: [out: number, back: number][] | null;
+  /** when it moved for the last time */
+  stopped: number | null;
   /** the fastest lap with telemetry, at 212 even steps of distance from line to line */
   trace: { lap: number; time: number; t: number[]; speed: number[]; throttle: number[]; brake: number[];
            gear: number[] } | null;
@@ -91,6 +95,8 @@ export interface Replay {
   /** at: share of the lap */
   corners: { name: string; x: number; y: number; at: number }[];
   drivers: ReplayDriver[];
+  /** when each part of a qualifying began; empty for every other session */
+  parts: number[];
   messages: [t: number, lap: number | null, kind: string, reason: string | null, codes: string[], flag: string | null,
              text: string][];
   /** [t, air, track, humidity, wind in m/s, 1 is rain] */

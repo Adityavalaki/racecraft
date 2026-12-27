@@ -26,6 +26,10 @@ TRACE_POINTS = 212             # one lap of telemetry: a point every 20 to 30 me
 WEATHER_BEFORE_S = 90.0        # race control and the sensors run for an hour before the start
 YELLOW_GAP_S = 60.0            # a yellow flag this long after the last one is a new period
 LINE_SHIFT_M = 40.0            # the position feed has a car up to 26 m off the line as it crosses it; more is a broken lap
+WALKING_KMH = 5                # slower than this a car stands
+FAST_KMH = 90                  # no pit lane allows it, and no lap goes far without it
+NOT_DRIVING_S = 300.0          # neither that fast nor over the line for this long: the car stopped, or it is in its garage
+SHORTEST_RUN_S = 40.0          # less is a slip of the feed: out and in again takes a minute anywhere
 
 _LETTER = {"SOFT": "S", "MEDIUM": "M", "HARD": "H", "INTERMEDIATE": "I", "WET": "W"}
 _NEUTRAL = {"4": "sc", "5": "red", "6": "vsc", "7": "vsc"}        # the feed's codes for the whole track
@@ -49,6 +53,7 @@ def of(data) -> dict:
     home = _home(data)
     corners, rotation = _circuit(home, length)
     codes = {d["number"]: d["code"] for d in drivers}
+    qualifying = not race and ("Quali" in data.session_name or "Shootout" in data.session_name)
     # Blue flags and sector flags are left out: they repeat a state, and `yellow` has it as periods.
     said = [m for m in penalties.feed(data.race_control, data.drivers, float("inf"), limit=1_000_000)[::-1]
             if m["topic"] != penalties.TOPIC_NOISE]
@@ -64,13 +69,14 @@ def of(data) -> dict:
                   "x": [p[0] for p in home.outline[:-1]], "y": [p[1] for p in home.outline[:-1]], "z": home.heights},
         "corners": corners,
         "drivers": drivers,
+        "parts": _parts(data.race_control, t0) if qualifying else [],
         "messages": [[_round(m["t"] - t0, 1), m["lap"], m["kind"], m["reason"],
                       [codes.get(int(n), str(n)) for n in m["cars"]], m["flag"], m["message"]] for m in said],
         "weather": _weather(data.weather, t0),
         "yellow": yellow_periods(data.race_control, t0),
-        "neutral": neutral_periods(data.track_status, t0, data.t_end),
+        "neutral": neutral_periods(_real_red(data.track_status, data.race_control), t0, data.t_end),
         "grip": _switches(data.race_control, t0, "LOW GRIP CONDITIONS", "NORMAL GRIP CONDITIONS"),
-        "overtake": _switches(data.race_control, t0, "OVERTAKE ENABLED", "OVERTAKE DISABLED"),
+        "overtake": _switches(data.race_control, t0, r"(?:OVERTAKE|DRS) ENABLED", r"(?:OVERTAKE|DRS) DISABLED"),
     }
 
 
@@ -130,8 +136,49 @@ def _driver(data, row: dict, laps: pd.DataFrame | None, t0: float) -> dict:
         "place": by_lap("position", 0),
         "pit": [int(n) for n in laps.loc[laps["is_pit_in_lap"].eq(True), "lap_number"]] if last else [],
         "deleted": [int(n) for n in laps.loc[laps["deleted"].eq(True), "lap_number"]] if last else [],
+        "runs": None if data.session_name in timing.RACE_SESSIONS else _runs(data, number, laps, t0),
+        "stopped": _stopped(data, number, t0),
         "trace": None if laps is None else _trace(data, number, laps),
     }
+
+
+def _stopped(data, number: int, t0: float) -> float | None:
+    """When the car moved for the last time. For one that never saw the flag, that is when its race was over."""
+    if number not in data.car:
+        return None
+    moving = data.car[number].t[data.car[number].values["speed"] > WALKING_KMH]
+    return _round(moving[-1] - t0, 1) if len(moving) else None
+
+
+def _runs(data, number: int, laps: pd.DataFrame | None, t0: float) -> list[list]:
+    """
+    [[out, in], ...]: when the car was on the track of a session that is no race. Between them it is in its garage.
+
+    The feed times a car as it leaves the pit lane and as it comes back. It loses some of these times, and it closes the
+    lap of a car that stopped out there when the car is brought back. So each stretch between two of them is cut to what
+    shows the car driving: its speed, and the moments it crossed the line.
+    """
+    if laps is None:
+        return []
+    start, end, left, back = (laps[name].to_numpy(dtype=float) for name in ("lap_start_t", "lap_end_t", "pit_out_t", "pit_in_t"))
+    back = back[~(back < start - 0.05)]         # after a red flag the second source counts the stop from an earlier return
+    fast = np.empty(0)
+    if number in data.car:
+        t, speed = data.car[number].t, data.car[number].values["speed"]
+        # A speed that never changes is a channel that froze, and before the session the feed sends test values.
+        fast = t[1:][(speed[1:] > FAST_KMH) & (np.diff(speed) != 0) & (t[1:] > data.t_start)]
+    driving = np.sort(np.concatenate([fast, start, end]))
+    times = sorted([(t, True) for t in left if t == t] + [(t, False) for t in back if t == t])       # True: it leaves
+    runs = []
+    for (a, out), (b, next_out) in zip([(-np.inf, False), *times], [*times, (np.inf, True)]):
+        shown = driving if out or not next_out else fast        # in the garage, by the table: only speed can say it is not
+        shown = np.concatenate([[a] if out else [], shown[(shown > a) & (shown < b - 5)], [] if next_out else [b]])
+        for part in np.split(shown, np.flatnonzero(np.diff(shown) > NOT_DRIVING_S) + 1):
+            if len(part) and part[-1] - part[0] > SHORTEST_RUN_S:
+                runs.append([part[0], part[-1]])
+    if runs and not len(fast) and times and times[-1][1] and data.t_end - runs[-1][1] < NOT_DRIVING_S:
+        runs[-1][1] = data.t_end                # live has no speeds: a car that has not come back is still out
+    return [[_round(a - t0, 1), _round(b - t0, 1)] for a, b in runs]
 
 
 def _trace(data, number: int, laps: pd.DataFrame) -> dict | None:
@@ -235,6 +282,31 @@ def yellow_periods(race_control: pd.DataFrame, t0: float) -> list[list]:
     return out
 
 
+def _parts(race_control: pd.DataFrame, t0: float) -> list[float]:
+    """
+    When each part of a qualifying began. A part is over at its chequered flag, or once race control says that a stopped one
+    will not go on, and the next green light opens the next part. After a red flag alone the same part goes on.
+    """
+    starts, over = [0.0], False
+    for row in race_control.sort_values("t").itertuples() if len(race_control) else ():
+        text = str(row.message).upper()
+        if text.startswith("CHEQUERED FLAG") or "NOT BE RESUMED" in text:
+            over = True
+        elif over and text.startswith("GREEN LIGHT"):
+            starts.append(_round(row.t - t0, 1))
+            over = False
+    return starts
+
+
+def _real_red(track_status: pd.DataFrame, race_control: pd.DataFrame) -> pd.DataFrame:
+    """Without the red flags that never were: the second source was read as if "RED FLAG INFRINGEMENT" were one, and
+    sessions stored before that was put right still have them."""
+    if not len(track_status) or not len(race_control):
+        return track_status
+    told = race_control.loc[race_control["message"].astype(str).str.contains("RED FLAG INFRINGEMENT", case=False), "t"]
+    return track_status[~(track_status["status"].astype(str).eq("5") & track_status["t"].isin(told))]
+
+
 def neutral_periods(track_status: pd.DataFrame, t0: float, t_end: float) -> list[list]:
     """[from, to, "sc" | "vsc" | "red"]: when nobody could race. A period without an end lasts to the end."""
     out: list[list] = []
@@ -253,8 +325,9 @@ def _switches(race_control: pd.DataFrame, t0: float, on: str, off: str) -> list[
     """[seconds, 1 or 0] each time race control announced it."""
     if not len(race_control):
         return []
-    said = race_control[race_control["message"].isin([on, off])].sort_values("t")
-    return [[round(t - t0), int(message == on)] for t, message in zip(said["t"], said["message"])]
+    message = race_control["message"].astype(str)
+    said = race_control.assign(on=message.str.fullmatch(on))[message.str.fullmatch(f"{on}|{off}")].sort_values("t")
+    return [[round(t - t0), int(on)] for t, on in zip(said["t"], said["on"])]
 
 
 def _round(value, digits: int):

@@ -10,10 +10,10 @@ describe("a session made of the server's answer", () => {
     const r = build(replay([
       car("AAA", 1, 100, 4),
       car("BBB", 2, 101, 4, { start: [0, 101, null, null], end: [null, null, null, 404] }),  // lap 1 ends where lap 2 starts
-      car("CCC", 3, 102, 4, { end: [102, 204, 306, null] }),                                  // the last one gets the usual time
+      car("CCC", 3, 102, 4, { end: [102, 204, 306, null] }),                                  // its first two sectors, then a usual last one
     ]));
     expect(by(r, "BBB").T).toEqual([0, 101, 202, 303, 404]);
-    expect(by(r, "CCC").T).toEqual([0, 102, 204, 306, 407]);
+    expect(by(r, "CCC").T).toEqual([0, 102, 204, 306, 407.75]);
   });
 
   it("lines up a start from the pit lane last, and gives a car that never left no lap", () => {
@@ -74,6 +74,62 @@ describe("who is where", () => {
     expect(late.map((o) => [o.d.c, o.out, o.lap])).toEqual([["AAA", false, 0], ["BBB", false, 0], ["CCC", true, 0]]);
     expect(E.order(499).map(E.gapT)).toEqual(["Leader", "+1 lap", "Out"]);
     expect(E.order(501).map((o) => o.d.c)).toEqual(["AAA", "BBB", "CCC"]);
+  });
+
+  it("lets nobody pass behind a safety car, however different the laps are that the cars can drive", () => {
+    const at = (t: number[]) => ({ ...car("XXX", 1, 100, 1).trace!, t });
+    E.take(build(replay([
+      car("AAA", 1, 100, 2, { end: [100, 240], start: [0, 100], sectors: [[25, 50, 25], [60, 50, 30]], trace: at([0, 70, 100]) }),
+      car("BBB", 2, 101, 2, { end: [101, 241], start: [0, 101], sectors: [[25, 50, 26], [60, 50, 30]], trace: at([0, 30, 100]) }),
+    ])));
+    for (let t = 101; t < 240; t++) expect(E.order(t).map((o) => o.d.c)).toEqual(["AAA", "BBB"]);
+    expect(E.order(180)[1]!.gap).toBeCloseTo(1, 3);
+    expect(E.timeAt(E.BY.BBB!, E.prog(E.BY.BBB!, 180))).toBeCloseTo(180, 3);                    // there and back
+  });
+
+  it("takes a car out when it stops, not when its lap would have ended", () => {
+    E.take(build(replay([
+      car("AAA", 1, 100, 5), car("BBB", 2, 101, 5),
+      car("CCC", 3, 102, 2, { end: [102, 260], status: "Retired", stopped: 130 }),
+    ])));
+    const ccc = (t: number) => E.order(t).find((o) => o.d.c == "CCC")!.out;
+    expect([ccc(129), ccc(131)]).toEqual([false, true]);
+  });
+
+  it("goes by the best lap where nobody races: no deleted lap, none that ended in the pit lane", () => {
+    E.take(build(replay([
+      car("AAA", null, 100, 3, { time: [90, 80, 85], deleted: [2], runs: [[0, 300]] }),
+      car("BBB", null, 100, 3, { time: [95, 88, 70], pit: [3], runs: [[0, 200]] }),
+    ], { session: { ...replay([car("AAA", 1, 1, 1)]).session, session_name: "Practice 1" } })));
+    const at = (t: number) => E.order(t).map((o) => [o.d.c, o.best]);
+    expect(at(50)).toEqual([["AAA", null], ["BBB", null]]);
+    expect(at(150)).toEqual([["AAA", 90], ["BBB", 95]]);
+    expect(at(250)).toEqual([["BBB", 88], ["AAA", 90]]);
+    expect(at(320)).toEqual([["AAA", 85], ["BBB", 88]]);
+    expect([E.away(E.BY.BBB!, 199), E.away(E.BY.BBB!, 201)]).toEqual([false, true]);
+  });
+
+  it("sends the slowest home after each part of a qualifying", () => {
+    const code = (i: number) => String.fromCharCode(65 + i).repeat(3);
+    E.take(build(replay(Array.from({ length: 20 }, (_, i) =>
+      car(code(i), null, 100, 3, { position: 20 - i, time: [80 + i, 79 + i, 90 - i], runs: [[0, 300]] })),
+    { parts: [0, 150, 250], session: { ...replay([car("AAA", 1, 1, 1)]).session, session_name: "Qualifying" } })));
+    const at = (t: number) => E.order(t).map((o) => o.d.c), out = (t: number) => E.order(t).filter((o) => o.out).map((o) => o.d.c);
+    expect([at(149)[0], out(149).length, E.part(149)]).toEqual(["AAA", 0, 0]);
+    expect([out(150), E.part(150)]).toEqual([[15, 16, 17, 18, 19].map(code), 1]);                // fifteen go on
+    expect(out(250).length).toBe(10);                                                          // and ten of them
+    expect(at(320).slice(0, 2)).toEqual([code(9), code(8)]);                                   // the last part counts alone
+    expect([at(400)[0], out(400).length]).toEqual([code(19), 0]);                              // in the end the official result
+  });
+
+  it("is never over while it is live", () => {
+    const live = (flag: boolean) => replay([car("AAA", 1, 100, 3), car("BBB", 2, 101, 3)], {
+      session_key: "live", laps: 10, messages: flag ? [[301, 3, "flag", null, [], "CHEQUERED", "CHEQUERED FLAG"]] : [],
+    });
+    E.take(build(live(false)));
+    expect([E.N, E.TE, E.ended(E.TE)]).toEqual([10, 363, false]);
+    E.take(build(live(true)));
+    expect([E.N, E.TE, E.ended(E.TE)]).toEqual([3, 300, true]);
   });
 
   it("keeps the second when the same session comes in again, and your drivers when another one does", () => {
