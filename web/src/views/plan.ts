@@ -256,18 +256,21 @@ export const tyres: Screen = {
             .map(q => tx(X(q), h - 8, q + " laps", "middle"))
             .join("") +
           tx(40, h - 8, "New") +
-          K.map(([n, k]) =>
-            v[2] && DRY[v[2] - 1][0] != n
-              ? ""
-              : ln([[X(0), Y(0)], ...R.deg[n].map((q, j) => [X(j + 1), Y(q)])], k == "H" ? "var(--i)" : TY[k][1], 6) +
-                tx(
-                  X(R.deg[n].length) + (n == "SOFT" ? -6 : 8),
-                  Y(R.deg[n][R.deg[n].length - 1]) + (n == "SOFT" ? -12 : n == "HARD" ? 0 : 14),
-                  TY[k][0],
-                  n == "SOFT" ? "end" : "start",
-                  "hi",
-                ),
-          ).join("") +
+          K.map(([n, k]) => {
+            if (v[2] && DRY[v[2] - 1][0] != n) return "";
+            const x = X(R.deg[n].length),
+              over = n == "SOFT" || x + 68 > W; // the name stands over the end of the line, or beside it where there is room
+            return (
+              ln([[X(0), Y(0)], ...R.deg[n].map((q, j) => [X(j + 1), Y(q)])], k == "H" ? "var(--i)" : TY[k][1], 6) +
+              tx(
+                x + (over ? -6 : 8),
+                Y(R.deg[n][R.deg[n].length - 1]) + (over ? -12 : n == "HARD" ? 0 : 14),
+                TY[k][0],
+                over ? "end" : "start",
+                "hi",
+              )
+            );
+          }).join("") +
           [...car]
             .sort((a, b) => +(a.d.c == S.sel) - +(b.d.c == S.sel))
             .map(o => {

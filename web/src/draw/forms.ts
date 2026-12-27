@@ -340,7 +340,7 @@ export const fitTime = () => {
 };
 /** The result must not show yet. */
 export const hidden = () => S.hide && !ended();
-const ENDX = () => GEO.x1 - GEO.w / 2 - Math.max(0, 120 - (GEO.w - GEO.x1));
+const ENDX = () => GEO.x1 - GEO.w / 2 - Math.max(0, 138 - (GEO.w - GEO.x1)); // "Hülkenberg same" fits beside it
 export const CARW = () => clamp(GEO.w * 0.078, 44, 88);
 export const ROADX = (g: number) => GEO.w / 2 - 14 - Math.min(1.02, g / TIME.k) * (GEO.w - 150);
 const gmax = () => (R.race ? 100 : 5),
