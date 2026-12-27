@@ -13,7 +13,7 @@ describe("a session made of the server's answer", () => {
       car("CCC", 3, 102, 4, { end: [102, 204, 306, null] }),                                  // its first two sectors, then a usual last one
     ]));
     expect(by(r, "BBB").T).toEqual([0, 101, 202, 303, 404]);
-    expect(by(r, "CCC").T).toEqual([0, 102, 204, 306, 407.75]);
+    expect(by(r, "CCC").T).toEqual([0, 102, 204, 306, 407.5]);
   });
 
   it("lines up a start from the pit lane last, and gives a car that never left no lap", () => {
@@ -164,6 +164,19 @@ describe("who is where", () => {
     expect(at(640)).toEqual([["AAA", false], ["BBB", false], ["CCC", true]]);
     expect(E.prog(E.BY.AAA!, 640)).toBeCloseTo(6.4);
     expect(at(290)).toEqual([["AAA", false], ["CCC", false], ["BBB", false]]);                // it was there then
+  });
+
+  it("does not let a car lead with a lap that it never finished", () => {
+    const field = [car("AAA", 1, 90, 5, { end: [110, 200, 290, 380, 470], start: [0, 110, 200, 290, 380] }),
+      car("BBB", 2, 90, 5, { end: [112, 202, 292, 382, 472], start: [0, 112, 202, 292, 382] })];
+    const last = (more: object) => {
+      E.take(build(replay([...field, car("CCC", 3, 90, 1, { end: [null], time: [null], sectors: [[null, null, null]], status: "Retired", ...more })])));
+      return [E.order(50).map((o) => o.d.c), E.prog(E.BY.CCC!, 50)];
+    };
+    const [order, p] = last({ stopped: 60, reached_m: 300 });                                  // it crawled: 300 metres in a minute, of a kilometre
+    expect(order).toEqual(["AAA", "BBB", "CCC"]);
+    expect(p).toBeCloseTo(0.25, 1);
+    expect(last({ stopped: 60 })[1]).toBeCloseTo(50 / 111, 1);                                    // nobody knows how far: as fast as the field
   });
 
   it("is on a lap nobody knows more of in a live practice, but not in its garage", () => {

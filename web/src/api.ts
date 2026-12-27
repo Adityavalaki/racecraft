@@ -49,6 +49,8 @@ export interface ReplayDriver {
   runs: [out: number, back: number][] | null;
   /** when it moved for the last time */
   stopped: number | null;
+  /** how many metres it came on a last lap that it never finished */
+  reached_m?: number | null;
   /** the fastest lap with telemetry, at 212 even steps of distance from line to line */
   trace: { lap: number; time: number; t: number[]; speed: number[]; throttle: number[]; brake: number[];
            gear: number[] } | null;

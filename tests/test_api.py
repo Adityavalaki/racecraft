@@ -505,6 +505,15 @@ def test_a_car_stopped_when_it_moved_for_the_last_time():
     assert replay_view._stopped(SimpleNamespace(car={}), 4, 5.0) is None                    # no telemetry: nobody knows
 
 
+def test_a_car_that_never_finished_its_last_lap_says_how_far_it_came():
+    channel = SimpleNamespace(t=np.arange(0.0, 60.0), values={"speed": np.where(np.arange(60) <= 40, 180.0, 0.0)})
+    laps = pd.DataFrame({"lap_number": [2, 1], "lap_start_t": [20.0, 0.0], "lap_end_t": [None, 20.0]})
+    data = SimpleNamespace(car={4: channel})
+    assert replay_view._reached(data, 4, laps) == pytest.approx(1000, abs=30)               # 20 s at 50 m/s
+    assert replay_view._reached(data, 4, laps[laps["lap_number"] == 1]) is None             # it came round
+    assert replay_view._reached(SimpleNamespace(car={}), 4, laps) is None
+
+
 def test_the_map_is_there_although_positions_stop_before_the_fastest_laps(client):
     """BUG-021: Monaco 2026 lost its positions after six minutes, and with them its map."""
     data = session_store.load(KEY)

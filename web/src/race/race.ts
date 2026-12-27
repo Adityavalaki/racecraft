@@ -151,20 +151,33 @@ function ranked<T>(all: T[], place: (d: T) => Lost<number>, by: (d: T) => number
   ]);
 }
 
-/** When each lap ended, from the start on. What the feed lost is spread evenly; the rest of a last lap without an end is as long as
-    usual. more: the car goes on, so there is a lap after the last known one. */
-function ends(from: number, d: ReplayDriver, laps: number, more: boolean, usual: number, cut: Lines) {
+/** When each lap ended, from the start on. What the feed lost is spread evenly; a last lap without an end is as long as that lap was
+    for the others, or as long as the car would have needed after coming only so far before it stopped. more: the car goes on, so
+    there is a lap after the last known one. */
+function ends(
+  from: number,
+  d: ReplayDriver,
+  laps: number,
+  more: boolean,
+  each: (lap: number) => number,
+  cut: Lines,
+  round: number,
+) {
   const known = d.end.slice(0, laps).map((v, i) => v ?? d.start[i + 1] ?? null),
     T = [from];
   if (more && known.at(-1) !== null) known.push(null);
   known.forEach((v, i) => {
     if (v == null) {
       const j = known.findIndex((q, k) => k > i && q != null),
-        [a, b] = d.sectors[i] ?? [];
+        [a, b] = d.sectors[i] ?? [],
+        usual = each(i),
+        far = (d.reached_m ?? 0) / round;
       v =
         j >= 0
           ? T[i] + ((known[j] ?? 0) - T[i]) / (j - i + 1)
-          : T[i] + (a == null ? usual : b == null ? a + usual * (1 - cut[1]) : a + b + usual * (1 - cut[2]));
+          : far > 0.02 && d.stopped != null
+            ? T[i] + (d.stopped - T[i]) / Math.min(1, far)
+            : T[i] + (a == null ? usual : b == null ? a + usual * (1 - cut[1]) : a + b + usual * (1 - cut[2]));
     }
     T.push(Math.max(T[i] + 0.1, v)); // time only runs forward, whatever the feed says
   });
@@ -206,6 +219,11 @@ export function build(a: Replay): Race {
       middle(whole.map(s => s.slice(0, n).reduce((x, y) => x + y, 0) / (s[0] + s[1] + s[2]))) ?? n / 3,
     // One pace for everybody: two cars then only change places where their times say so, also behind a safety car
     cut: Lines = [0, at(1), at(2), 1],
+    /** what the field needed for a lap: the first one takes longer, and the ones behind a safety car */
+    field = Array.from({ length: laps + 1 }, (_, l) =>
+      middle(a.drivers.flatMap(d => (d.start[l] != null && d.end[l] != null ? [d.end[l] - d.start[l]] : []))),
+    ),
+    each = (l: number) => (race && field[l]) || usual,
     low = Math.min(...a.track.z),
     seen = new Set<string>();
   const cars = a.drivers.map(d => {
@@ -215,7 +233,10 @@ export function build(a: Replay): Race {
       runs = d.runs ?? [],
       // a live car is on a lap nobody knows more of yet, unless it stands in its garage
       more = !done && run && (race ? d.end.length < laps : !runs.length || runs[runs.length - 1][1] > a.end - 1),
-      T = home(ends(race ? 0 : (d.start[0] ?? 0), d, run ? laps : 0, more, usual, cut), runs), // no lap for a car that never left
+      T = home(
+        ends(race ? 0 : (d.start[0] ?? 0), d, run ? laps : 0, more, each, cut, a.track.length_m || Infinity),
+        runs,
+      ), // no lap for a car that never left
       good = d.time.flatMap((v, i): [number, number][] =>
         v != null && T[i + 1] && !d.deleted.includes(i + 1) && !d.pit.includes(i + 1) ? [[T[i + 1], v]] : [],
       );

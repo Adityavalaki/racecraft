@@ -139,6 +139,7 @@ def _driver(data, row: dict, laps: pd.DataFrame | None, t0: float) -> dict:
         "deleted": [int(n) for n in laps.loc[laps["deleted"].eq(True), "lap_number"]] if last else [],
         "runs": None if data.session_name in timing.RACE_SESSIONS else _runs(data, number, laps, t0),
         "stopped": _stopped(data, number, t0),
+        "reached_m": _reached(data, number, laps),
         "trace": None if laps is None else _trace(data, number, laps),
     }
 
@@ -149,6 +150,15 @@ def _stopped(data, number: int, t0: float) -> float | None:
         return None
     moving = data.car[number].t[data.car[number].values["speed"] > WALKING_KMH]
     return _round(moving[-1] - t0, 1) if len(moving) else None
+
+
+def _reached(data, number: int, laps: pd.DataFrame | None) -> int | None:
+    """How far the car got on a last lap that it never finished, by its speed."""
+    last = None if laps is None else laps.sort_values("lap_number").iloc[-1]
+    if last is None or number not in data.car or pd.isna(last["lap_start_t"]) or pd.notna(last["lap_end_t"]):
+        return None
+    on = data.car[number].t >= last["lap_start_t"]
+    return round(float(np.trapezoid(data.car[number].values["speed"][on] / 3.6, data.car[number].t[on])))
 
 
 def _runs(data, number: int, laps: pd.DataFrame | None, t0: float) -> list[list]:
