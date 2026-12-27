@@ -210,9 +210,10 @@ def session_pit_windows(session_key: str, t: float = Query(..., description="ses
     first gets a car within three seconds of the one ahead the place, at `t`.
     From the strategy model's held-out fit; slow the first time for a season.
     """
+    live = _load(session_key) if session_key == live_store.SESSION_KEY else None
     _safe(session_key)
     try:
-        return pit_view.for_session(session_key, t)
+        return pit_view.for_session(session_key, t, live)
     except KeyError:
         raise HTTPException(status_code=404, detail=f"no session '{session_key}' in the lake") from None
     except pit_view.NoStrategy as error:

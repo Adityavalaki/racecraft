@@ -229,6 +229,7 @@ def tables_from_recording(path: Path, session: LiveSession,
         raise waiting
     state_module.finish(tables, race)
     tables["sessions"]["newest_t"] = _newest(path, tables["sessions"]["t0_utc"].iloc[0])
+    tables["sessions"][["year", "round"]] = session.year, session.round_number          # the lake has them from its key
     return tables
 
 
@@ -295,6 +296,7 @@ class Feed:
 
     _tables: dict[str, pd.DataFrame] = field(default_factory=dict)
     _read_at: float = 0.0
+    _took_s: float = 0.0
     _read_bytes: int = -1
     _error: str | None = None
     _lock: threading.Lock = field(default_factory=threading.Lock)
@@ -302,7 +304,8 @@ class Feed:
     def tables(self, force: bool = False) -> dict[str, pd.DataFrame]:
         with self._lock:
             # A session that is over stays on screen; its recording is not parsed again and again.
-            stale = (time.monotonic() - self._read_at) >= self.interval_s and self._bytes() != self._read_bytes
+            # A slow computer reads less often, so that reading never takes more than a quarter of its time.
+            stale = (time.monotonic() - self._read_at) >= max(self.interval_s, 3 * self._took_s) and self._bytes() != self._read_bytes
             if force or stale or not self._tables:
                 self._refresh()
             if not self._tables and self._error:
@@ -327,6 +330,7 @@ class Feed:
             log.warning("could not read %s: %s", self.path, error)
         finally:
             self._read_at = time.monotonic()
+            self._took_s = self._read_at - started
 
     def status(self) -> dict:
         """What the interface needs to say whether live is working."""

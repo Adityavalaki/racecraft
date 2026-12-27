@@ -6,7 +6,7 @@ import { BY, D, N, O, R, S, TE, V, clamp, clock, doneLap, ended, lap, part, rank
 import * as real from "../race/real";
 import { GROUPS, SCR } from "../views";
 import { $, $$, dress } from "../views/parts";
-import { bar, dock, icon, play, runEvents, runSeason, seasonOn, until } from "./dock";
+import { bar, dock, icon, play, runEvents, runSeason, seasonOn, toNow, until } from "./dock";
 import { app, line, nav, now, set, stage, toast, tower } from "./dom";
 import { refit, sentence, spoken } from "./head";
 import { sky } from "./keys";
@@ -236,6 +236,17 @@ function check() {
 const clockB = $("#clock b")!,
   clockS = $("#clock span")!,
   seekBar = $<HTMLInputElement>("#seek")!;
+/** Beside the clock of a live session: whether what you see is now, and the way back to it. */
+const sign = () => {
+  const quiet = now() - P.heard > 90_000;
+  return `<button data-now class="${quiet ? "q" : P.edge ? "on" : ""}" title="${
+    quiet
+      ? "Nothing new for a while. Either F1 sends nothing or the connection is lost"
+      : P.edge
+        ? `As it happens, ${Math.round(P.behind / 5) * 5} seconds later`
+        : "Back to what is happening now"
+  }">${quiet ? "Waiting" : P.edge ? "Live" : "Go live"}</button>`;
+};
 export function slow() {
   if (!R) return;
   rank();
@@ -258,10 +269,12 @@ export function slow() {
       : end
         ? clock(TE)
         : R.race
-          ? `of ${N}<i class="lg">, ${clock(S.t)}</i>`
+          ? `of ${N}${R.live ? sign() : `<i class="lg">, ${clock(S.t)}</i>`}`
           : R.knockout
-            ? `<i class="lg">of 3, </i>${clock(S.t)}`
-            : `of ${clock(TE)}`,
+            ? `<i class="lg">of 3, </i>${R.live ? sign() : clock(S.t)}`
+            : R.live
+              ? sign()
+              : `of ${clock(TE)}`,
   );
   seekBar.max = String(w ? rounds() : TE);
   seekBar.min = w ? "1" : "0";
@@ -293,6 +306,7 @@ document.addEventListener("click", e => {
   else if ((b = q("[data-l]"))) layout(b.dataset.l!);
   else if ((b = q("[data-cv]"))) choose(b.dataset.ck!, +b.dataset.ci!, +b.dataset.cv!);
   else if (q("[data-show]")) hide();
+  else if (q("[data-now]")) toNow();
   else if ((b = q("[data-c]")) && b.dataset.c && (e.detail == 0 || !b.closest(".fig") || ptr == "touch"))
     follow(b.dataset.c, e.shiftKey);
   icon();

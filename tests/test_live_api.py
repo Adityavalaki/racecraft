@@ -347,6 +347,14 @@ def test_the_models_run_against_a_live_session(client, store, monkeypatch, tmp_p
     assert out["plans"], out.get("plans_unavailable")
     assert out["stints"], "a live race should still show what the field is running"
 
+    # The pit windows come from the same fit, for the cars as they stand.
+    answer = client.get(f"/api/sessions/live/pit-windows?t={START + 2 * LAP + 10}")
+    assert answer.status_code == 200, answer.text
+    answer = answer.json()
+    assert answer["total_laps"] == 51
+    assert [(car["abbreviation"], car["laps_completed"]) for car in answer["cars"]] == [("VER", 2), ("NOR", 2)]
+    assert all(car["window"]["most_likely_lap"] > 2 for car in answer["cars"])
+
 
 def test_the_insight_endpoint_serves_live_and_says_when_it_cannot(client, store, monkeypatch):
     _attach(store, monkeypatch, error=feed_module.NotRecording("nothing yet"))

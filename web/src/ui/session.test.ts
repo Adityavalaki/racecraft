@@ -2,14 +2,13 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import "../testing/markup";
 import { car, replay } from "../testing/replay";
-import { api, type SessionSummary, type SyncItem, type SyncStatus } from "../api";
+import { HttpError, api, type LiveStatus, type SessionSummary, type SyncItem, type SyncStatus } from "../api";
 import { R, S } from "../race/engine";
 import { $, $$ } from "../views/parts";
-import { play, seek } from "./dock";
+import { play, seek, setRate } from "./dock";
 import * as first from "./first";
 import { SESSIONS, best, lists, look, open } from "./session";
 import { openSet } from "./settings";
-import { P } from "./view";
 
 const row = (session_key: string, session: string): SessionSummary => ({
     session_key,
@@ -136,28 +135,64 @@ test("the answer for a session that nobody waits for any more is not shown", asy
   expect(R.id).toBe("2026_02_R");
 });
 
-test("a live session is read again and again, and the clock rides with it until somebody moves it", async () => {
-  const read = vi.spyOn(api, "replay").mockResolvedValue(live(100));
+test("a live session is read again and again, and the clock rides behind it until somebody moves it", async () => {
+  const read = vi.spyOn(api, "replay").mockResolvedValue(live(100)),
+    button = () => $("#clock button")!,
+    seen = () => [R.end, S.t, button().textContent];
+  setRate(5);
   await open("live");
-  play(false);
+  expect([S.on, S.rate]).toEqual([true, 1]); // faster than life there is nothing to see
+  S.on = false; // holds the clock, so that the seconds can be counted
   expect(api.liveAttach).toHaveBeenCalledTimes(1);
-  expect(S.t).toBe(90);
+  expect(seen()).toEqual([100, 84, "Live"]);
   read.mockRejectedValueOnce(new Error("The server is busy"));
   await pass(10_000);
-  expect(R.end).toBe(100); // what was there stays
+  expect(seen()).toEqual([100, 84, "Live"]); // what was there stays
   read.mockResolvedValue(live(130));
   await pass(10_000);
-  expect([R.end, S.t]).toEqual([130, 120]);
+  expect(seen()).toEqual([130, 108, "Live"]); // the news took 20 seconds, so the clock stays 22 behind
   seek(20);
-  expect(P.edge).toBe(false);
   read.mockResolvedValue(live(160));
   await pass(10_000);
-  expect([R.end, S.t]).toEqual([160, 20]);
+  expect(seen()).toEqual([160, 20, "Go live"]);
+  button().click();
+  expect([S.on, ...seen()]).toEqual([true, 160, 148, "Live"]);
+  play(false);
+  expect(seen()).toEqual([160, 148, "Go live"]);
+  await pass(100_000);
+  expect(seen()).toEqual([160, 148, "Waiting"]); // nothing new for a while
   read.mockResolvedValue(replay(cars(3), { session_key: "2026_02_R" }));
   await open("2026_02_R");
   const n = read.mock.calls.length;
   await pass(30_000);
   expect(read).toHaveBeenCalledTimes(n); // nothing to read again in a session that is over
+});
+
+test("a session that is live is offered once, as soon as there is something to see", async () => {
+  const toast = $("#toast")!,
+    said = async () => {
+      toast.textContent = "";
+      look(0);
+      await pass(10);
+      return toast.textContent;
+    },
+    read = vi.spyOn(api, "replay").mockRejectedValue(new HttpError("Nobody is on the track yet", 409)),
+    on = vi.spyOn(api, "live").mockResolvedValue({ now: true } as LiveStatus);
+  vi.spyOn(api, "syncStatus").mockResolvedValue(sync("idle"));
+  vi.mocked(api.sessions).mockResolvedValue([row("live", "Race")]);
+  expect(await said()).toBe("");
+  read.mockResolvedValue(live(100));
+  expect(await said()).toBe("Race is live nowWatch");
+  expect(await said()).toBe("");
+  on.mockResolvedValue({ now: false } as LiveStatus);
+  expect(await said()).toBe(""); // it is over
+  on.mockResolvedValue({ now: true } as LiveStatus);
+  expect(await said()).toBe("Race is live nowWatch");
+  $("#toast button")!.click();
+  await pass(10);
+  expect(R.live).toBe(true);
+  read.mockResolvedValue(replay(cars(3), { session_key: "2026_02_R" }));
+  await open("2026_02_R");
 });
 
 /* ---------- what the settings say about the download */

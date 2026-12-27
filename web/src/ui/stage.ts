@@ -17,6 +17,7 @@ import {
   calm,
   clamp,
   clock,
+  doneLap,
   ended,
   fate,
   flagged,
@@ -50,6 +51,7 @@ const du = [".duel.l", ".duel.r"].map((s, i) => {
     pick = q<HTMLSelectElement>("select");
   pick.onchange = () => follow(pick.value, i == 1);
   return {
+    e,
     h2: q("h2"),
     pick,
     small: q("small"),
@@ -67,7 +69,7 @@ export const fresh = () => {
 const wide = (e: HTMLElement, v: number) => {
   if (e.style.fontStretch != v + "%") e.style.fontStretch = v + "%";
 };
-/** Their speed and pedals; after the flag, their places. */
+/** Their speed and pedals; after the flag, their places. A car nobody has telemetry of shows its last lap: in a live session, all. */
 export function duel() {
   [S.sel, S.riv].forEach((c, i) => {
     const e = du[i],
@@ -76,9 +78,11 @@ export function duel() {
       garage = d.run && away(d),
       T = garage ? null : tel(d, S.t),
       f = flagged(d),
-      lost = fate(d);
-    set(e.big, "t", f ? nth(d.fin) : T ? spd(T.v) : garage ? "0" : "–");
-    wide(e.big, f ? 90 : i ? 84 : 112);
+      lost = fate(d),
+      last = d.tel ? null : d.lt[doneLap(o) - 1];
+    set(e.big, "t", f ? nth(d.fin) : T ? spd(T.v) : garage ? "0" : last ? mss(last).slice(0, -2) : d.tel ? "–" : "");
+    wide(e.big, f ? 90 : last ? 72 : i ? 84 : 112);
+    e.e.classList.toggle("mute", !d.tel);
     set(
       e.under,
       "t",
@@ -89,7 +93,9 @@ export function duel() {
             ? `${unit()}, gear ${T.g || 1}`
             : garage
               ? "In the garage"
-              : "No telemetry"
+              : last
+                ? "last lap"
+                : "No telemetry"
           : !R.race
             ? noTime(o)
               ? "No time"

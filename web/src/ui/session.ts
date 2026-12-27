@@ -1,6 +1,7 @@
 /* What there is to watch: the list of sessions and the calendar, putting a session on screen, a live one that grows, and the
    download that brings new ones. */
 import {
+  HttpError,
   LIVE_KEY,
   api,
   clearAnswers,
@@ -14,18 +15,20 @@ import { forget } from "../draw/paint";
 import * as track from "../draw/track";
 import * as world from "../draw/world";
 import * as ask from "../race/ask";
-import { BY, R, S, take } from "../race/engine";
+import { BY, R, S, clock, take } from "../race/engine";
 import { build, type Race } from "../race/race";
 import * as real from "../race/real";
 import * as views from "../views";
 import { $ } from "../views/parts";
 import * as dock from "./dock";
-import { toast } from "./dom";
+import { now, toast } from "./dom";
 import * as first from "./first";
+import { event } from "./head";
 import * as list from "./list";
 import { controls, figure } from "./panel";
 import { colour, go, place, slow, stale, teams, veil, wake } from "./page";
 import * as settings from "./settings";
+import { pick } from "./shelf";
 import * as stage from "./stage";
 import { P } from "./view";
 
@@ -74,8 +77,14 @@ function sign() {
 }
 /** The order matters: what a later step reads, an earlier one has written. */
 function put(r: Race) {
-  const again = take(r);
-  ask.fresh(again); // from here on a screen may ask for its answers
+  const end = R?.end,
+    again = take(r);
+  if (!again || r.end > end) {
+    const took = (now() - P.heard) / 1000 + 2;
+    if (again && took < 45) P.behind = Math.max(12, took); // the next ones will take as long
+    P.heard = now();
+  }
+  ask.fresh(again, SESSIONS.find(s => s.session_key != LIVE_KEY && s.year == r.year)?.session_key); // from here on a screen may ask for its answers
   real.fresh(again);
   views.fresh(again);
   if (!again) {
@@ -92,22 +101,27 @@ function put(r: Race) {
   teams();
   veil();
   world.line(BY[S.sel]);
-  if (R.live && P.edge) ride();
-  if (!again) return go(S.cur, true);
+  if (R.live && P.edge) dock.ride();
+  if (!again) {
+    go(S.cur, true);
+    if (R.live) dock.toNow();
+    if (R.joined)
+      event(
+        `Racecraft joined ${R.race ? "in lap " + dock.lapAt(R.joined) : "after " + clock(R.joined)}. The laps before that are only roughly known`,
+        9000,
+      );
+    return;
+  }
   stale();
   slow();
   figure();
   wake();
 }
-/** Some seconds behind the newest one, so that the clock runs on until the next are here. */
-const BEHIND = 10,
-  ride = () => {
-    const t = Math.max(0, R.end - BEHIND);
-    if (Math.abs(S.t - t) > BEHIND) S.t = t;
-  };
 async function read(id: string, signal?: AbortSignal) {
   if (id == LIVE_KEY) await api.liveAttach(signal);
-  return build(await api.replay(id, signal));
+  const a = await api.replay(id, signal);
+  if (!a.drivers.length) throw new HttpError("Nobody is on the track yet", 409);
+  return build(a);
 }
 let asked = new AbortController(),
   later = 0;
@@ -181,6 +195,20 @@ export const loading = () => /planning|running/.test(SYNC?.state ?? "");
 /** The session that is arriving now. */
 export const coming = () => SYNC?.items.find(i => i.state == "ingesting");
 
+let told = false; // that a session is live
+/** Says so when one can be watched, which takes until somebody has finished a lap. */
+async function live() {
+  const on = (await api.live()).now;
+  if (!on) {
+    if (told) await lists(); // it is over
+    told = false;
+  } else if (!told && (await read(LIVE_KEY).catch(() => null))) {
+    told = true;
+    await lists();
+    if (!R?.live)
+      toast(`${SESSIONS[0].session_name} is live now`, false, ["Watch", () => void pick(LIVE_KEY, "the live session")]);
+  }
+}
 let job: string | null | undefined, // when the download that was seen last began; undefined: nobody has looked yet
   had = 0, // sessions of it that are here already
   ended: string | null = null,
@@ -210,6 +238,7 @@ export function look(ms = loading() ? 2000 : 30_000) {
       }
       settings.renew();
       first.renew();
+      await live();
     } catch {
       // the server is busy or gone: the next look says
     }

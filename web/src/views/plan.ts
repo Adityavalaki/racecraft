@@ -326,7 +326,9 @@ export const prediction: Screen = {
       x0 = 132 + bw + 70,
       cw = (w - x0) / (a[0][2].length || D.length),
       mx = a[0][1] || 1,
-      made = R.foretold ? "Saved before the race." : "Worked out after the race, from what was known before it.",
+      made = R.foretold
+        ? "Saved before the race."
+        : `Worked out ${R.live ? "from what was known before the race" : "after the race, from what was known before it"}.`,
       ring = v[2] && !S.hide && R.race,
       last = eachPlace()
         ? ring && "The ring is where they finished."

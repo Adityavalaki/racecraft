@@ -38,7 +38,7 @@ export const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 /** Puts a session on screen. The same one again (a live race that grew) keeps the second, and the answers that are in.
     Says whether it is the same. */
 export function take(r: Race) {
-  const again = R?.id == r.id;
+  const again = R?.id == r.id && R.event == r.event && R.session == r.session; // one live session can follow another
   if (again) for (const k of Object.keys(NOTHING) as (keyof Answers)[]) Object.assign(r, { [k]: R[k] });
   R = r;
   D = r.drv;

@@ -97,3 +97,26 @@ test("the season is fetched ahead, one after another, the models only when someb
   expect(asked.map((q) => q.url.split("/")[4].split("?")[0])).toEqual(
     ["qualifying", "tyre-sets", "standings", "title", "pit-crews", "teammates", "starts", "race-review"]);
 });
+
+test("a live session asks the season's questions about the newest session on this computer", async () => {
+  const live = (newest?: string) => fresh(take(build(replay([car("AAA", 1, 90, 5), car("BBB", 2, 91, 5)], { session_key: "live" }))), newest); // round 20
+  live();
+  expect(lacks("standings")).toBe("There is nothing of this season on this computer yet.");
+  expect(lacks("review")).toBe("The review comes after the race, once it is on this computer.");
+  open("2026_01_R");
+  live("2026_19_R");
+  expect(lacks("prediction")).toBe("The forecast needs this weekend's practice or qualifying, and it is not on this computer yet.");
+  expect(asked).toHaveLength(0);
+  lacks("standings");
+  open("2026_01_R");
+  live("2026_20_Q");
+  lacks("standings"); // as they stood before this race
+  lacks("prediction");
+  lacks("sets"); // of the cars that are on the track now
+  expect(asked.map((q) => q.url.replace("/api/sessions/", ""))).toEqual([
+    "2026_19_R/standings?moment=after",
+    "2026_20_Q/standings?moment=before",
+    expect.stringMatching(/^2026_20_Q\/prediction/),
+    "live/tyre-sets",
+  ]);
+});

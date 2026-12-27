@@ -34,12 +34,12 @@ import { P, form, noLaps, rounds, secret, weekends } from "./view";
 import { tell } from "./windows";
 
 /* ---------- where things stand on the bar: exactly under the picture. Laps, which a race has in common, or else the clock */
+/** the lap the leader is on at a second */
+export const lapAt = (t: number) => {
+  const i = LEAD.findIndex(v => v > t);
+  return i < 0 ? N : clamp(i, 1, N);
+};
 const across = (u: number) => FO.GEO.x0 + (FO.GEO.x1 - FO.GEO.x0) * clamp(u),
-  /** the lap the leader is on at a second */
-  lapAt = (t: number) => {
-    const i = LEAD.findIndex(v => v > t);
-    return i < 0 ? N : clamp(i, 1, N);
-  },
   XL = (d: Driver, l: number) => across(R.race ? l / N : (d.T[l] ?? TE) / TE),
   XT = (t: number) => {
     if (!R.race) return across(t / TE);
@@ -292,11 +292,22 @@ const move = (t: number) => {
   world.L.stir = true;
   world.dirty();
 };
+const near = () => R.live && S.t >= R.end - P.behind - 1;
+/** Follows a live session: far enough behind the newest second that the clock runs on until the next ones are here. */
+export const ride = () => {
+  const t = Math.max(0, R.end - P.behind);
+  if (Math.abs(S.t - t) > P.behind) S.t = t;
+};
+export const toNow = () => {
+  setRate(1);
+  seek(R.end - P.behind);
+  play(true);
+};
 /** To a second, with what happened there. */
 export const seek = (t: number, say = "") => {
   if (!R) return;
   move(t);
-  P.edge = false;
+  P.edge = near();
   spoken(true);
   if (say) event(say, 6000);
   slow();
@@ -338,6 +349,10 @@ export const play = (v?: boolean) => {
     season = false;
     S.on = v ?? !S.on;
     if (S.on && S.t >= until() && !R.live) S.t = 0;
+    if (!S.on) {
+      P.edge = false;
+      slow(); // the sign beside the clock
+    }
   }
   icon();
   wake();
@@ -396,7 +411,7 @@ const mine = (e: Event) => (e.target as Element).id != "rate" && !noLaps(),
   drag = (t: number) => {
     if (weekends()) return round(t);
     move(t);
-    P.edge = false;
+    P.edge = near();
     slow();
     wake();
   };

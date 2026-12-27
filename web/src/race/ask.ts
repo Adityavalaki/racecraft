@@ -24,13 +24,26 @@ const part = <T>(
     return Object.values(has).some(v => Array.isArray(v) && v.length) || !notes?.length ? "" : said(notes[0]);
   },
 });
+/** The season's numbers know nothing of a live session: there they come with the newest one on this computer. */
+let before = "";
+const about = () => (R.live ? before : R.id);
 /** A race counts in its season's numbers; a practice or qualifying shows the season as it stood. */
-const counted = () => (R.race ? "after" : "before");
+const counted = () => (/_[RS]$/.test(about()) ? "after" : "before");
 const sprint = () => /^sprint/i.test(R.session);
 /** What is only there in a race. */
 const RACE: Partial<Record<Part, string>> = {
   win: "Pit stops are planned for a race only.",
   review: "The review is about a race, from the grid to the flag.",
+};
+/** Why there is nothing to ask for on this session; "" when there is. */
+const none = (p: Part): string => {
+  if (!R.race && RACE[p]) return RACE[p];
+  if (!R.live || /^(win|sets|insight)$/.test(p)) return "";
+  if (p == "review") return "The review comes after the race, once it is on this computer.";
+  if (!before) return "There is nothing of this season on this computer yet.";
+  return p == "prediction" && !before.startsWith(`${R.year}_${String(R.round).padStart(2, "0")}_`)
+    ? "The forecast needs this weekend's practice or qualifying, and it is not on this computer yet."
+    : "";
 };
 const stop = (signal: AbortSignal) => {
   const l = lap() - 1; // the laps that are done
@@ -38,17 +51,21 @@ const stop = (signal: AbortSignal) => {
 };
 
 const PARTS = {
-  standings: part("Adding up the season.", s => api.standings(R.id, counted(), s), make.standings),
-  crews: part("Reading every pit stop of the season.", s => api.pitCrews(R.id, counted(), s), make.crews),
-  mates: part("Comparing the teammates.", s => api.teammates(R.id, counted(), s), make.mates),
-  starts: part("Looking through every start.", s => api.starts(R.id, counted(), s), make.starts),
+  standings: part("Adding up the season.", s => api.standings(about(), counted(), s), make.standings),
+  crews: part("Reading every pit stop of the season.", s => api.pitCrews(about(), counted(), s), make.crews),
+  mates: part("Comparing the teammates.", s => api.teammates(about(), counted(), s), make.mates),
+  starts: part("Looking through every start.", s => api.starts(about(), counted(), s), make.starts),
   quali: part(
     "Looking through qualifying.",
-    s => api.qualifying(R.id, R.knockout ? "after" : "before", sprint() ? "SQ" : "Q", s), // a qualifying on screen counts itself
+    s => api.qualifying(about(), R.knockout || R.live ? "after" : "before", sprint() ? "SQ" : "Q", s), // a qualifying on screen counts itself
     make.qualifying,
   ),
   review: part("Going through the race.", s => api.raceReview(R.id, counted(), s), make.review),
-  title: part("Simulating the rest of the season.", s => api.title(R.id, "before", s), make.title),
+  title: part(
+    "Simulating the rest of the season.",
+    s => api.title(about(), R.live ? counted() : "before", s),
+    make.title,
+  ),
   sets: part("Counting the tyre sets.", s => api.tyreSets(R.id, s), make.tyreSets),
   insight: part(
     "Measuring how the tyres wear.",
@@ -61,7 +78,11 @@ const PARTS = {
       })),
     make.insight,
   ),
-  prediction: part("Making the forecast.", s => api.prediction(R.id, sprint() ? "sprint" : "race", s), make.prediction),
+  prediction: part(
+    "Making the forecast.",
+    s => api.prediction(about(), sprint() ? "sprint" : "race", s),
+    make.prediction,
+  ),
   win: part("Working out what a stop costs.", stop, make.windows),
 };
 export type Part = keyof typeof PARTS;
@@ -98,21 +119,24 @@ async function send(p: Part) {
 
 /** "" when the answer is here, else what to show in its place. The first to look sends for it. */
 export function lacks(p: Part): string {
-  if (!R.race && RACE[p]) return RACE[p];
+  const no = none(p);
+  if (no) return no;
   const l = lap();
   if (p == "win" && state.win == "" && !R.win.some(q => q.lap == l - 1)) delete state.win; // every lap has its own
   if (state[p] == null) void send(p);
   return p == "win" && R.win.some(q => q.lap < l) ? "" : (state[p] ?? ""); // an earlier lap's will do for the moment
 }
 
-/** Another session is on screen: nothing that was asked for the last one arrives any more. */
-export function fresh(again: boolean) {
+/** Another session is on screen: nothing that was asked for the last one arrives any more. newest: the last session of its season
+    on this computer, which a live one asks about. */
+export function fresh(again: boolean, newest = "") {
+  before = newest;
   if (again) return;
   here.abort();
   here = new AbortController();
   state = {};
   const { signal } = here;
   setTimeout(async () => {
-    for (const p of AHEAD) if (!signal.aborted && state[p] == null && (R.race || !RACE[p])) await send(p);
+    for (const p of AHEAD) if (!signal.aborted && state[p] == null && !none(p)) await send(p);
   }, 1500); // the picture first
 }

@@ -160,8 +160,11 @@ export const P = {
   first: false,
   /** the bar of laps is under the pointer */
   scrub: false,
-  /** in a live session the clock rides along with the newest second */
+  /** in a live session the clock rides along with the newest second, so many seconds behind it */
   edge: true,
+  behind: 16,
+  /** when something new came last */
+  heard: 0,
   /** the driver under the pointer in the list */
   hov: "",
   /** where the picture belongs, in pixels of the page */
@@ -171,10 +174,14 @@ export const P = {
 export const LAY: Record<string, Mode> = {};
 /** 0 the race, 1 the plan, 2 the season */
 export const group = (k: string) => GROUPS.findIndex(g => g[1].includes(k));
-/** What the screen that is on has to do without: 1 its picture, 2 all of it. Some need a race, where nobody races; the picture of
-    the forecast needs a chance for every place. */
+/** What the screen that is on has to do without: 1 its picture, 2 all of it. Some need a race, where nobody races, and the review
+    one that is over; the picture of the forecast needs a chance for every place. */
 export const without = () =>
-  !R || P.four ? 0 : (!R.race && VIEW[S.cur].race) || +(S.cur == "prediction" && !eachPlace());
+  !R || P.four
+    ? 0
+    : R.live && S.cur == "review"
+      ? 2
+      : (!R.race && VIEW[S.cur].race) || +(S.cur == "prediction" && !eachPlace());
 /** Under the sentence of a screen without anything the cars go on round the track. */
 export const bare = () => without() == 2 && world.ok;
 /** what the layout should be; app.dataset.mode is what it is */
@@ -202,4 +209,4 @@ export const weekends = () => !!shape(form()).weekends;
 export const noLaps = () => form() == "crews";
 export const rounds = () => Math.max(1, R.rounds.length);
 /** The last round of the season so far is the race on screen, and nobody may see yet how it ends. */
-export const secret = () => R.race && hidden();
+export const secret = () => R.race && !R.live && hidden(); // the season's numbers do not have a live one yet

@@ -9,8 +9,9 @@ that is the usual case: somebody opens the app while the race is on.
 
 So the state is put back here, before FastF1 works (`give`) and after it
 (`complete`). It holds more than now: the stints so far, every best lap, when
-the session started and every flag since. What it cannot tell is when each
-car finished each earlier lap; those laps stay without a time.
+the session started and every flag since. When each car finished each earlier
+lap it does not say, only when the leader did and how far behind each car is
+now; in a race that makes a fair guess, and elsewhere those laps have no time.
 
 A dropped connection is the same case again, and has to be read as one. FastF1
 takes a car's laps to follow each other without a gap, so with one lap lost in
@@ -22,6 +23,7 @@ from __future__ import annotations
 
 import ast
 import json
+import re
 from datetime import timedelta
 from pathlib import Path
 
@@ -101,6 +103,16 @@ def _stints(state: dict, n: str, done: int) -> list[tuple[dict, int, int]]:
     return stints
 
 
+def _gaps(state: dict) -> dict[str, float]:
+    """Seconds behind the leader. The steps from car to car, added up, go on past the cars that are a lap down."""
+    gaps, behind = {}, 0.0
+    for n, line in sorted(_lines(state, "TimingData").items(), key=lambda q: int(q[1].get("Line") or 99)):
+        step = (line.get("IntervalToPositionAhead") or {}).get("Value") or ""
+        behind += float(step) if re.fullmatch(r"\+\d+(\.\d+)?", step) else 0.0           # not "1L"
+        gaps[n] = behind
+    return gaps
+
+
 def give(livedata, state: dict, race: bool) -> None:
     """Puts the state before everything FastF1 has read from the recording. Its zero is not moved."""
     data, now = livedata.data, timedelta(0)
@@ -156,6 +168,10 @@ def complete(tables: dict[str, pd.DataFrame], state: dict, race: bool) -> None:
         return
 
     laps, rows, before = tables["laps"], [], {}
+    zero, gaps = tables["sessions"]["t0_utc"].iloc[0], _gaps(state)
+    tables["sessions"]["joined_t"] = 0.0
+    led = {int(e["Lap"]) - 1: (pd.Timestamp(e["Utc"]) - zero).total_seconds()               # when the leader ended each lap
+           for e in _listed(state.get("SessionData", {}).get("Series")) if race and "Lap" in e}
     for n, (done, stints_over) in over.items():
         who, best = people.get(str(n), {}), timing[str(n)].get("BestLapTime") or {}
         stints = _stints(state, str(n), done)
@@ -174,7 +190,8 @@ def complete(tables: dict[str, pd.DataFrame], state: dict, race: bool) -> None:
                     "is_personal_best": best.get("Lap") == lap,
                 }
                 if race:                                    # elsewhere a car can also be pushed back into its garage
-                    row |= {"is_pit_in_lap": i == driven and not last, "is_pit_out_lap": i == 1 and k > 0}
+                    row |= {"is_pit_in_lap": i == driven and not last, "is_pit_out_lap": i == 1 and k > 0,
+                            "guess": led.get(lap, float("nan")) + gaps[str(n)] * lap / done}
                 rows.append(row)
 
     number = laps["driver_number"]
@@ -185,7 +202,7 @@ def complete(tables: dict[str, pd.DataFrame], state: dict, race: bool) -> None:
     laps.loc[laps["stint"] == 1, "laps_in_stint"] += number.map(before).fillna(0)
     laps["lap_number"] += number.map({n: done for n, (done, _) in over.items()}).fillna(0)
     laps["stint"] += number.map({n: stints for n, (_, stints) in over.items()}).fillna(0)
-    tables["laps"] = pd.concat([pd.DataFrame(rows), laps], ignore_index=True)[laps.columns]
+    tables["laps"] = pd.concat([pd.DataFrame(rows), laps], ignore_index=True)[[*laps.columns, *["guess"] * race]]
 
 
 def join(tables: dict[str, pd.DataFrame], earlier: dict[str, pd.DataFrame]) -> None:
@@ -195,7 +212,11 @@ def join(tables: dict[str, pd.DataFrame], earlier: dict[str, pd.DataFrame]) -> N
     moved = earlier["sessions"]["t0_utc"].iloc[0] - tables["sessions"]["t0_utc"].iloc[0]
     clocks = [c for c in seen if c.endswith("_t")]
     seen[clocks] = seen[clocks].astype(float) + moved.total_seconds()
-    tables["laps"] = tables["laps"].set_index(car_and_lap).combine_first(seen.set_index(car_and_lap)).reset_index()
+    if "guess" in seen:
+        seen["guess"] += moved.total_seconds()
+    later = tables["laps"].drop(columns="guess", errors="ignore").set_index(car_and_lap)
+    tables["laps"] = later.combine_first(seen.set_index(car_and_lap)).reset_index()
+    tables["sessions"]["joined_t"] = moved.total_seconds() if "joined_t" in earlier["sessions"] else float("nan")
 
 
 def finish(tables: dict[str, pd.DataFrame], race: bool) -> None:
@@ -203,6 +224,11 @@ def finish(tables: dict[str, pd.DataFrame], race: bool) -> None:
     laps = tables["laps"].sort_values(["driver_number", "lap_number"], ignore_index=True)
     for flag in YES_OR_NO:
         laps[flag] = laps[flag].eq(True)
+    # FastF1 gives a car without a finished lap one that ends with the leader's.
+    laps.loc[laps["fastf1_generated"].eq(True), "lap_end_t"] = float("nan")
+    if "guess" in laps:
+        seen = laps["lap_end_t"].notna().groupby(laps["driver_number"]).cummax()
+        laps["lap_end_t"] = laps["lap_end_t"].fillna(laps.pop("guess").where(~seen))
     follows = laps["lap_number"].shift() == laps["lap_number"] - 1
     laps["lap_start_t"] = laps["lap_start_t"].fillna(laps["lap_end_t"].shift().where(follows))
     if race:

@@ -67,6 +67,8 @@ export interface Replay {
   positions: boolean;
   t0: number;
   end: number;
+  /** when Racecraft joined a live session that was already going */
+  joined?: number | null;
   laps: number;
   /** even steps round the lap, in tenths of a metre, without the point that would close it */
   track: { length_m: number | null; rotation_deg: number; x: number[]; y: number[]; z: number[] };
@@ -268,6 +270,8 @@ export interface DriverStints {
 
 export interface LiveStatus {
   attached: boolean;
+  /** A session is being recorded at this moment. */
+  now: boolean;
   recording: string | null;
   bytes?: number;
   laps?: number;
@@ -862,6 +866,7 @@ export const api = {
   /** A few seconds the first time for a season: the rest of it is simulated. */
   title: (key: string, moment: StandingsMoment, signal?: AbortSignal) =>
     shared<TitleOdds>(key, `/api/sessions/${key}/title?moment=${moment}`, signal),
+  live: () => get<LiveStatus>("/api/live"),
   /** Points live at the newest recording. Attaching again to the same one changes nothing. */
   liveAttach: (signal?: AbortSignal) => post<LiveStatus>("/api/live/attach", signal),
   /** Starts a sync of what was chosen, or reports the one running. */

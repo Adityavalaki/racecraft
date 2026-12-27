@@ -2,7 +2,8 @@
 A recording that begins in the middle of a session, or loses its connection in one.
 
 The feed here is F1's own shape, made small: three cars, a stop, laps of a
-known length. FastF1 reads it for real; nothing may ask the network.
+known length, and a fourth car that does not finish its first one. FastF1
+reads it for real; nothing may ask the network.
 """
 import json
 
@@ -16,6 +17,7 @@ from racecraft.live import state
 
 ZERO = pd.Timestamp("2026-12-06T13:00:00")           # lights out
 PACE = {"1": 90.0, "4": 90.5, "44": 91.0}
+CARS = [*PACE, "77"]                                  # the last one stops on lap 1
 STOP_AFTER = {"4": 3}                                 # the lap at whose end a car comes in
 LAPS = 8
 
@@ -60,9 +62,9 @@ def recording(joins: list[float], until: float = 1e9, race: bool = True) -> str:
     text = ""
     for k, join in enumerate(joins):
         leaves = joins[k + 1] - 3 if k + 1 < len(joins) else until
-        timing = {n: {"InPit": False} for n in PACE}
+        timing = {n: {"InPit": False, "Line": i + 1} for i, n in enumerate(CARS)}
         tyres = {n: {"GridPos": str(i + 1), "Stints": [{"Compound": "SOFT", "New": "false", "TotalLaps": 2, "StartLaps": 2}]}
-                 for i, n in enumerate(PACE)}
+                 for i, n in enumerate(CARS)}
         for second, topic, message in events(race):
             if second > join:
                 break
@@ -80,16 +82,20 @@ def recording(joins: list[float], until: float = 1e9, race: bool = True) -> str:
                     if "LastLapTime" in news and "BestLapTime" not in timing[n]:
                         timing[n]["BestLapTime"] = {"Value": news["LastLapTime"]["Value"], "Lap": news["NumberOfLaps"] - (not race)}
         begun = [{"Utc": at(0), "SessionStatus": "Started"}] if join > 0 else []
+        led = [{"Utc": at(90 * k), "Lap": k + 1} for k in range(int(max(0, join) // 90) + 1)]
+        done = min(line.get("NumberOfLaps", 0) for n, line in timing.items() if n in PACE)
+        for ahead, n in zip(PACE, list(PACE)[1:]):         # half a second a lap from each to the next
+            timing[n]["IntervalToPositionAhead"] = {"Value": f"+{(PACE[n] - PACE[ahead]) * done:.3f}"}
         said = {
             "DriverList": {n: {"RacingNumber": n, "Tla": f"D{n}", "FullName": f"Driver {n}", "TeamName": "Team",
                                "TeamColour": "112233", "FirstName": "Driver", "LastName": n, "Reference": n, "Line": i + 1,
-                               "BroadcastName": n, "HeadshotUrl": "", "CountryCode": ""} for i, n in enumerate(PACE)},
+                               "BroadcastName": n, "HeadshotUrl": "", "CountryCode": ""} for i, n in enumerate(CARS)},
             "SessionInfo": {"StartDate": "2026-12-06T17:00:00", "EndDate": "2026-12-06T19:00:00", "GmtOffset": "04:00:00",
                             "Name": "Race", "Type": "Race", "Path": "2026/x/"},
             "LapCount": {"CurrentLap": 1, "TotalLaps": LAPS},
             "WeatherData": {"AirTemp": "20", "Humidity": "50", "Pressure": "1000", "Rainfall": "0", "TrackTemp": "30",
                             "WindDirection": "0", "WindSpeed": "1"},
-            "SessionData": {"Series": [], "StatusSeries": begun},
+            "SessionData": {"Series": led, "StatusSeries": begun},
             "RaceControlMessages": {"Messages": [{"Utc": at(-300)[:19], "Category": "Other", "Message": "DRIVER'S BRIEFING"}]},
             "TimingAppData": {"Lines": tyres}, "TimingData": {"Lines": timing}}
         text += "".join(str([topic, json.dumps(what), ""]) + "\n" for topic, what in said.items())
@@ -135,10 +141,12 @@ def test_the_state_gives_names_grid_and_length_before_anything_has_happened(read
 
     people = found["results"].set_index("driver_number")
     assert people.loc[44, "abbreviation"] == "D44"
-    assert people["grid_position"].to_dict() == {1: 1, 4: 2, 44: 3}
+    assert people["grid_position"].to_dict() == {1: 1, 4: 2, 44: 3, 77: 4}
     assert found["sessions"]["total_laps"].iloc[0] == LAPS
     assert laps.loc[(1, 2), "ends"] == 180.0
     assert laps.loc[(1, 2), ["compound", "tyre_life", "stint"]].tolist() == ["SOFT", 4, 1]
+    assert pd.isna(laps.loc[(77, 1), "lap_end_t"]), "it is on lap 1 for good; FastF1 has it cross the line with the leader"
+    assert "joined_t" not in found["sessions"]
 
 
 def test_a_race_joined_late_has_its_earlier_laps_and_goes_on_counting(read):
@@ -146,8 +154,8 @@ def test_a_race_joined_late_has_its_earlier_laps_and_goes_on_counting(read):
 
     for n, pace in ((1, 90.0), (4, 90.5), (44, 91.0)):
         assert laps.loc[n].index.tolist() == list(range(1, LAPS + 1))
-        assert laps.loc[n].loc[5:, "ends"].tolist() == [round(k * pace, 1) for k in range(5, LAPS + 1)]
-        assert laps.loc[n].loc[:4, "lap_end_t"].isna().all(), "nobody knows when those ended"
+        # The first four are a guess, from when the leader ended each and how far behind each car is.
+        assert laps.loc[n, "ends"].tolist() == [round(k * pace, 1) for k in range(1, LAPS + 1)]
     assert laps.loc[1, "tyre_life"].tolist() == [3, 4, 5, 6, 7, 8, 9, 10]
     assert laps.loc[4, "tyre_life"].tolist() == [3, 4, 5, 1, 2, 3, 4, 5]
     assert laps.loc[4, "stint"].tolist() == [1, 1, 1, 2, 2, 2, 2, 2]
@@ -157,7 +165,7 @@ def test_a_race_joined_late_has_its_earlier_laps_and_goes_on_counting(read):
     assert laps.loc[4].index[laps.loc[4, "is_pit_out_lap"]].tolist() == [4]
     assert laps.loc[(1, 1), "lap_time_s"] == 90.0, "the best lap comes with its number"
     assert laps.xs(6, level="lap_number")["position"].to_dict() == {1: 1, 4: 2, 44: 3}
-    assert found["sessions"]["start_t"].iloc[0] == -400.0, "the start was before the recording"
+    assert found["sessions"][["start_t", "joined_t"]].iloc[0].tolist() == [-400.0, 0.0], "the start was before the recording"
 
 
 def test_a_lost_connection_costs_the_laps_that_ended_in_it_and_no_more(read):
@@ -169,7 +177,7 @@ def test_a_lost_connection_costs_the_laps_that_ended_in_it_and_no_more(read):
         got = laps.loc[n, "ends"]
         assert got.index.tolist() == list(range(1, LAPS + 1))
         assert [got.loc[k] for k in got.index if (n, k) != (4, 5)] == [w for k, w in enumerate(want, 1) if (n, k) != (4, 5)]
-    assert pd.isna(laps.loc[(4, 5), "lap_end_t"])
+    assert pd.isna(laps.loc[(4, 5), "lap_end_t"]), "between two that were seen nothing is guessed"
     assert laps.loc[4, "tyre_life"].tolist() == [3, 4, 5, 1, 2, 3, 4, 5]
     assert laps.loc[(1, 6), "lap_start_t"] == laps.loc[(1, 5), "lap_end_t"]
     assert laps.loc[4].index[laps.loc[4, "is_pit_in_lap"]].tolist() == [3]

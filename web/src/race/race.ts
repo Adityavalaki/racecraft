@@ -85,6 +85,8 @@ export interface Race extends Answers {
   /** Somebody wins it, by laps and gaps. Practice and qualifying go by the best lap instead */
   race: boolean;
   live: boolean;
+  /** when a live one was joined, if that was late: the laps before it are a guess. Else 0 */
+  joined: number;
   /** it is over. A live session is not, until its last flag */
   done: boolean;
   /** a qualifying: after each part the slowest are out. When each part began; everything else has one */
@@ -309,6 +311,7 @@ export function build(a: Replay): Race {
     date: a.session.date_utc,
     race,
     live,
+    joined: a.joined ?? 0,
     done,
     knockout: a.parts.length > 0,
     parts: a.parts.length ? a.parts : [0],

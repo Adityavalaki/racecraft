@@ -74,7 +74,7 @@ const leave = () => {
   P.shelf = false;
   app.classList.remove("away");
 };
-async function pick(key: string, name: string) {
+export async function pick(key: string, name: string) {
   if (key == R?.id) return el.close();
   say(`Opening ${name}.`);
   try {

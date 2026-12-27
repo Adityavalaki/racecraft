@@ -35,10 +35,11 @@ class NoStrategy(RuntimeError):
     """Not a race, or the model has nothing to work from. The message says why."""
 
 
-def for_session(session_key: str, t: float) -> dict:
+def for_session(session_key: str, t: float, live=None) -> dict:
+    """`live`: the session being recorded, which has no row in the lake to load."""
     # The session first: a missing one (or an empty lake) is a KeyError, a 404, not a fault in the model.
-    data = session_store.load(session_key)
-    model = insight.for_session(session_key)
+    data = live or session_store.load(session_key)
+    model = insight.for_live(live, plans=False) if live else insight.for_session(session_key)
     if not model.get("is_race"):
         raise NoStrategy("pit windows are for races")
     degradation = model.get("degradation_used") or {}

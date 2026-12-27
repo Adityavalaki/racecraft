@@ -240,7 +240,7 @@ def _tyre_sets(session_key: str, out: dict, live=None, live_status: dict | None 
             "cars": tyre_sets_view.plan_checks(weekend, code, plans, out["degradation_used"])}
 
 
-def for_live(live, scale: float = DEFAULT_SCALE, live_status: dict | None = None) -> dict:
+def for_live(live, scale: float = DEFAULT_SCALE, live_status: dict | None = None, plans: bool = True) -> dict:
     """
     The same answer for a session still happening.
 
@@ -254,6 +254,9 @@ def for_live(live, scale: float = DEFAULT_SCALE, live_status: dict | None = None
     model that never saw it; a race in progress is watched with a model fitted
     on every race that finished before it, which is the honest arrangement and a
     different one.
+
+    `plans=False` leaves out the ranking of whole race plans: some four seconds
+    of work that the pit windows, asked for on every lap, have no use for.
     """
     name = str(circuit_model.canonical_circuit(str(live.meta.get("location") or "")))
     constants = _circuit_constants()
@@ -298,6 +301,8 @@ def for_live(live, scale: float = DEFAULT_SCALE, live_status: dict | None = None
             "run plans, so what they show about tyre wear is not comparable"
         )
 
+    if not plans:
+        return out
     if measured and loss and total_laps:
         least = race_inputs_model.mandatory_stops(name, year or 0)
         out["min_stops"] = least

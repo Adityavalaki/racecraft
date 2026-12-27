@@ -857,6 +857,9 @@ option {
 .duel.r .dots {
   flex-direction: row-reverse;
 }
+.duel.mute .dots {
+  display: none;
+}
 .dots i {
   position: relative;
   width: 208px;
@@ -1331,6 +1334,42 @@ button.row:hover {
 }
 #clock i {
   font-style: normal;
+}
+/* a live session: whether what you see is now */
+#clock button {
+  margin-left: 7px;
+  padding: 1px 8px 2px;
+  border: 0;
+  border-radius: 99px;
+  font: inherit;
+  font-weight: 700;
+  color: inherit;
+  background: #8883;
+}
+#clock button:hover {
+  background: #8886;
+}
+#clock span button.on {
+  background: var(--pb);
+  color: var(--pt);
+}
+#clock span:has(button) {
+  opacity: 1;
+}
+#clock button.on::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: beat 2s ease-in-out infinite;
+}
+@keyframes beat {
+  50% {
+    opacity: 0.25;
+  }
 }
 #line {
   grid-area: 5/2;
@@ -2061,6 +2100,15 @@ kbd {
     opacity: 0;
     transform: translateY(10px);
   }
+}
+#toast button {
+  margin: -5px -8px -5px 14px;
+  padding: 5px 13px 6px;
+  border: 0;
+  border-radius: 8px;
+  font: inherit;
+  background: var(--g);
+  color: var(--k);
 }
 /* ---------- the first start: three questions, each can be skipped */
 #first {

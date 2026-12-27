@@ -64,6 +64,7 @@ def of(data) -> dict:
         "positions": bool(data.position),
         "t0": t0,
         "end": _round(data.t_end - t0, 2),
+        "joined": _round(data.meta["joined_t"] - t0, 1) if data.meta.get("joined_t") is not None else None,
         "laps": _int(data.meta.get("total_laps")) or max((len(d["end"]) for d in drivers), default=0),
         "track": {"length_m": _round(length, 0), "rotation_deg": rotation,
                   "x": [p[0] for p in home.outline[:-1]], "y": [p[1] for p in home.outline[:-1]], "z": home.heights},
