@@ -34,7 +34,7 @@ const RACE: Partial<Record<Part, string>> = {
 };
 const stop = (signal: AbortSignal) => {
   const l = lap() - 1; // the laps that are done
-  return api.pitWindows(R.id, R.t0 + LEAD[l] + 0.5, signal).then(a => make.windows(a, l));
+  return api.pitWindows(R.id, R.t0 + LEAD[l] + 0.5, signal).then(a => ({ a, lap: l }));
 };
 
 const PARTS = {
@@ -50,9 +50,19 @@ const PARTS = {
   review: part("Going through the race.", s => api.raceReview(R.id, counted(), s), make.review),
   title: part("Simulating the rest of the season.", s => api.title(R.id, "before", s), make.title),
   sets: part("Counting the tyre sets.", s => api.tyreSets(R.id, s), make.tyreSets),
-  insight: part("Measuring how the tyres wear.", s => api.insight(R.id, s), make.insight),
+  insight: part(
+    "Measuring how the tyres wear.",
+    s =>
+      api.insight(R.id, s).then(a => ({
+        ...a,
+        notes: a.degradation_curve.length
+          ? []
+          : ["Wear is measured on earlier races, and there is none on this computer"],
+      })),
+    make.insight,
+  ),
   prediction: part("Making the forecast.", s => api.prediction(R.id, sprint() ? "sprint" : "race", s), make.prediction),
-  win: part("Working out what a stop costs.", stop, (a, r) => ({ win: [...r.win, a].sort((x, y) => x.lap - y.lap) })),
+  win: part("Working out what a stop costs.", stop, make.windows),
 };
 export type Part = keyof typeof PARTS;
 /** Fetched before anybody looks. The models wait until they are wanted: they take the computer seconds of work. */

@@ -7,7 +7,7 @@ import { lacks } from "../race/ask";
 import { R, S } from "../race/engine";
 import { behind, pair } from "../views/parts";
 import * as dock from "./dock";
-import { raceOnly } from "./view";
+import { without } from "./view";
 
 const said = () => dock.MOM.map(m => plain(m.s));
 
@@ -97,7 +97,7 @@ test("what is about a race says so in a practice, and asks nobody for it", async
   await show([car("AAA", null, 88, 3)], named("Practice 1"));
   const about = (screen: string) => {
     S.cur = screen;
-    return raceOnly();
+    return without();
   };
   expect(["replay", "strategy", "review", "starts"].map(about)).toEqual([0, 2, 2, 1]); // 1: only its picture
   expect(lacks("win")).toBe("Pit stops are planned for a race only.");

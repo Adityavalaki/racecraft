@@ -12,6 +12,7 @@ import {
   V,
   age,
   bests,
+  chance,
   doneLap,
   ended,
   gapT,
@@ -49,9 +50,7 @@ function sorted(): Driver[] {
     case "quali":
       return by(d => R.quali.find(q => q[0] == d.c)?.[2] ?? 99);
     case "odds":
-      return [...D].sort(
-        (a, b) => FO.chance(b.c, V.prediction[0]) - FO.chance(a.c, V.prediction[0]) || a.grid - b.grid,
-      );
+      return [...D].sort((a, b) => chance(b.c, V.prediction[0]) - chance(a.c, V.prediction[0]) || a.grid - b.grid);
     case "points":
       return by(d => -(FO.SUM[d.c]?.[V.standings[0]] ?? -1));
     case "teams": {
@@ -100,7 +99,7 @@ function cell(d: Driver, i: number) {
     );
   }
   if (f == "season") v = FO.SUM[d.c]?.[V.standings[0]] ?? "";
-  else if (f == "odds") v = Math.round(FO.chance(d.c, V.prediction[0]) * 1000) || "none";
+  else if (f == "odds") v = Math.round(chance(d.c, V.prediction[0]) * 1000) || "none";
   else if (f == "left") {
     const q = R.quali.find(x => x[0] == d.c);
     v = q?.[3] ? mss(q[3]).slice(0, -1) : "";

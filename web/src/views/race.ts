@@ -247,7 +247,8 @@ export const trace: Screen = {
             : [0, 1, 2, 3, 4, 5]
           : v[2] == 1
             ? [1, 5, 10, 15, 20]
-            : [0, 10, 20, 30].map(q => Math.ceil(lo / 5) * 5 + q);
+            : [0, 10, 20, 30].map(q => Math.ceil(lo / 5) * 5 + q),
+      names: [y: number, c: string][] = []; // at the end of the lines; the two you follow come last
     return svg(
       w,
       h,
@@ -275,7 +276,7 @@ export const trace: Screen = {
               if (q != null) P.push([X(l, d), Y(q)]);
             }
             if (!P.length) return "";
-            const z = P[P.length - 1];
+            if (f || e || (v[3] > 30 && v[2] == 1 && d.last > N - 4)) names.push([P[P.length - 1][1], d.c]);
             return (
               ln(P, f ? "var(--i)" : d.pc, f ? 5 : e ? 3.5 : 2, f || e ? 1 : v[3] / 100) +
               (f ? ln(P, d.pc, 2.2) : "") +
@@ -285,11 +286,17 @@ export const trace: Screen = {
                   l =>
                     `<circle cx="${X(l, d)}" cy="${Y(val(d, l) ?? lo)}" r="${f ? 5.5 : 4}" fill="var(--s)" stroke="${f ? "var(--i)" : d.pc}" stroke-width="2.5"/>`,
                 )
-                .join("") +
-              (f || e || (v[3] > 30 && v[2] == 1 && d.last > N - 4)
-                ? tx(w - 56, z[1] + 4, d.c, "start", f ? "hi" : "")
-                : "")
+                .join("")
             );
+          })
+          .join("") +
+        names
+          .reverse()
+          .map(([y, c], i, all) => {
+            const near = all.slice(0, i).find(q => Math.abs(q[0] - y) < 13);
+            if (near && c != S.riv) return ""; // no room for it
+            if (near) all[i][0] = y = near[0] + (y < near[0] || near[0] > H - 18 ? -13 : 13);
+            return tx(w - 56, y + 4, c, "start", c == S.sel ? "hi" : "");
           })
           .join("") +
         `<path d="M${R.race ? X(clamp(lap() - 1, a, b)) : U(S.t / TE)} 0V${H}" stroke="var(--a)" stroke-width="2"/>`,

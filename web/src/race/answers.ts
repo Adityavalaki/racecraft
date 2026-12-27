@@ -15,8 +15,8 @@ import type {
 } from "../api";
 import { colour, spelt, type Race } from "./race";
 
-/** What stopping would cost a car: the good window, the cheapest lap, the tyre that fits next, whether it can stay out, and the
-    seconds lost against the cheapest lap for each lap from `from` on. */
+/** What stopping would cost a car: the good window, the cheapest lap, the tyre that fits next, whether it can go to the flag on
+    what it has, and the seconds lost for each lap from `from` on: against the cheapest lap, or against going to the flag. */
 export type Cost = [
   window: [number, number],
   best: number,
@@ -135,9 +135,8 @@ export const NOTHING: Answers = {
 const tint = (r: Race, team: string | null, own: string | null) => r.drv.find(d => d.team == team)?.hex ?? colour(own);
 
 /** lap: how many laps were done when it was asked */
-export const windows = (a: PitWindows, lap: number): Win => ({
-  lap,
-  cars: Object.fromEntries(
+export const windows = ({ a, lap }: { a: PitWindows; lap: number }, r: Race): Partial<Answers> => {
+  const cars = Object.fromEntries(
     a.cars.flatMap(({ abbreviation, window: w }) =>
       w?.costs?.length && abbreviation
         ? [
@@ -148,8 +147,9 @@ export const windows = (a: PitWindows, lap: number): Win => ({
           ]
         : [],
     ),
-  ),
-});
+  );
+  return { pitloss: r.pitloss ?? a.model.pit_loss_s, win: [...r.win, { lap, cars }].sort((x, y) => x.lap - y.lap) };
+};
 export const prediction = (a: Prediction, r: Race): Partial<Answers> => ({
   sims: { ...r.sims, race: a.basis.runs },
   foretold: a.before_race,
@@ -241,9 +241,9 @@ export const review = (a: RaceReview, r: Race): Partial<Answers> => ({
     d.pit_places,
   ]),
 });
-export const insight = (a: Insight): Partial<Answers> => ({
+export const insight = (a: Insight, r: Race): Partial<Answers> => ({
   deg: Object.fromEntries(a.degradation_curve.map(c => [c.compound, c.points.map(p => p.model_s)])),
-  pitloss: a.pit_loss?.seconds ?? null,
+  pitloss: a.pit_loss?.seconds ?? r.pitloss,
 });
 export const tyreSets = (a: TyreSets): Partial<Answers> => ({
   sets: Object.fromEntries(

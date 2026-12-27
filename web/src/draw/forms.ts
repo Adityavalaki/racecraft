@@ -26,8 +26,8 @@ import {
   timeAt,
   type Place,
 } from "../race/engine";
-import type { Driver } from "../race/race";
-import { TY, kinds, teamN } from "../views/parts";
+import type { Driver, Message } from "../race/race";
+import { TY, kind, teamN } from "../views/parts";
 import type { Paint } from "./paint";
 import * as SHAPES from "./track";
 
@@ -143,7 +143,7 @@ export let CREW: typeof R.crews = [];
 export let STOPS: { r: number; v: number; k: number; c: (typeof R.crews)[number] }[] = [];
 const Q0 = -2.2;
 /** what the stewards looked at: when, whose lap, and which kind of message */
-export let LOOKED: { t: number; d: Driver; lap: number; k: string }[] = [];
+export let LOOKED: { t: number; d: Driver; lap: number; k: string; m: Message }[] = [];
 
 /** Points closer together where the road bends. */
 function points() {
@@ -238,7 +238,7 @@ export function fresh() {
       .filter(d => d?.run)
       .map(d => {
         const l = said ?? (R.race && m[1]) ?? d.T.findLastIndex(t => t <= m[0]) + +!away(d, m[0]); // in the garage: the lap it came from
-        return { t: m[0], d, lap: clamp(+l, 1, d.last), k: m[2] };
+        return { t: m[0], d, lap: clamp(+l, 1, d.last), k: m[2], m };
       });
   });
   learn();
@@ -328,8 +328,7 @@ const byTeam = () => V.standings[1] == 1,
   full = () => POINTS[+byTeam()];
 export const QX = () => V.crews[1];
 /** The chance of a driver to come in one of the first n places. */
-export const chance = (c: string, n = 1) =>
-  (R.pred.find(q => q[0] == c)?.[8] || []).slice(0, n).reduce((a, b) => a + b, 0);
+
 export const isOut = (d: Driver) => !!O.find(o => o.d == d)?.out;
 /** The timing road: how many seconds fit on it. */
 export const TIME = { k: 60 };
@@ -662,7 +661,13 @@ export const F = {
               {
                 x: GEO.x1 - GEO.w / 2 + 12,
                 y: RY(ROW[d.i]),
-                t: w[1] <= lap() ? "Now" : (GEO.w > 460 ? "Lap " : "") + w[1],
+                t: w[3]
+                  ? GEO.w > 460
+                    ? "No stop"
+                    : "None"
+                  : w[1] <= lap()
+                    ? "Now"
+                    : (GEO.w > 460 ? "Lap " : "") + w[1],
                 a: "l",
                 c: d.c,
                 b: role(d),
@@ -715,7 +720,7 @@ export const F = {
     tags() {
       const q = ODDS(),
         f = BY[S.sel].fin - 1,
-        h = !hidden();
+        h = !hidden() && R.race && V.prediction[2]; // the choice in the panel shows the result, or keeps it
       return q.n.flatMap((v, p): Tag[] => {
         const real = h && p == f;
         return [
@@ -1212,11 +1217,11 @@ export const dotSay = (n: Name, k: number): string => {
       c = w?.[5][l + 1 - w[4]];
     return !w || c == null
       ? ""
-      : `<b>${d.sn}</b>: stopping on lap ${l + 1} ${c < 0.05 ? "costs the least" : `costs ${c.toFixed(1)} s more than on lap ${w[1]}`}`;
+      : `<b>${d.sn}</b>: stopping on lap ${l + 1} ${c < 0.05 ? "costs the least" : `costs ${c.toFixed(1)} s more than ${w[3] ? "going to the flag" : `on lap ${w[1]}`}`}`;
   }
   if (n == "cases") {
     const q = LOOKED.filter(q => q.d == d && q.lap == l + 1 && q.t <= S.t).at(-1);
-    if (q) return `<b>${d.sn}</b>, lap ${l + 1}: ${kinds[q.k].toLowerCase()}`;
+    if (q) return `<b>${d.sn}</b>, lap ${l + 1}: ${kind(q.m).toLowerCase()}`;
   }
   return lapSay(d, l);
 };

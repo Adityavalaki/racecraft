@@ -111,7 +111,17 @@ export function sky() {
   const off = weekends() || noLaps(),
     c = cond(S.t),
     p = world.pal(),
-    w = c.end ? "Finished" : c.stop ? STOP[c.stop] : c.yellow ? "Yellow flag" : c.low ? "Low grip" : "Clear",
+    w = c.end
+      ? "Finished"
+      : c.stop
+        ? STOP[c.stop]
+        : c.yellow
+          ? "Yellow flag"
+          : c.rain
+            ? "Rain"
+            : c.low
+              ? "Low grip"
+              : "Clear",
     t = c.end ? p.k : c.stop == "red" ? p.pen : c.stop || c.yellow || c.low ? p.look : p.up,
     h = off
       ? ""
@@ -124,6 +134,7 @@ export function sky() {
     c.air != null && `Air ${c.air.toFixed(1)}°`,
     c.track != null && `track ${Math.round(c.track)}°`,
     c.wind != null && `wind ${spd(c.wind * 3.6)} ${unit()}`,
+    c.rain && "rain",
   ].filter(Boolean);
   wx.title = `${day.join(", ")}${day.length ? ". " : ""}Opens the pit wall`;
   wx.setAttribute("aria-label", `${w}. ${wx.title}`);

@@ -3,7 +3,7 @@
 import { form as shape, hidden, type Name } from "../draw/forms";
 import * as world from "../draw/world";
 import { lacks, type Part } from "../race/ask";
-import { BY, R, S, V } from "../race/engine";
+import { BY, R, S, V, eachPlace } from "../race/engine";
 import { ALL, GROUPS } from "../views";
 import { app } from "./dom";
 
@@ -171,17 +171,19 @@ export const P = {
 export const LAY: Record<string, Mode> = {};
 /** 0 the race, 1 the plan, 2 the season */
 export const group = (k: string) => GROUPS.findIndex(g => g[1].includes(k));
-/** Nobody races, and the screen that is on needs a race: 1 for its picture, 2 for all of it. */
-export const raceOnly = () => (R && !R.race && !P.four && VIEW[S.cur].race) || 0;
-/** Under the sentence of such a screen the cars go on round the track. */
-export const bare = () => raceOnly() == 2 && world.ok;
+/** What the screen that is on has to do without: 1 its picture, 2 all of it. Some need a race, where nobody races; the picture of
+    the forecast needs a chance for every place. */
+export const without = () =>
+  !R || P.four ? 0 : (!R.race && VIEW[S.cur].race) || +(S.cur == "prediction" && !eachPlace());
+/** Under the sentence of a screen without anything the cars go on round the track. */
+export const bare = () => without() == 2 && world.ok;
 /** what the layout should be; app.dataset.mode is what it is */
 export const mode = (): Mode =>
   P.four
     ? "four"
     : bare()
       ? "model"
-      : !world.ok || raceOnly()
+      : !world.ok || without()
         ? "figures"
         : LAY[S.cur] || (innerWidth < 820 ? "model" : VIEW[S.cur].lay);
 /** the figure for the panel: beside the replay stands the pit wall */

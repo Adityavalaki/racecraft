@@ -9,6 +9,8 @@ import {
   age,
   cap,
   clamp,
+  chance,
+  eachPlace,
   ended,
   fate,
   lap,
@@ -18,6 +20,7 @@ import {
   rejoin,
   share_,
   stints,
+  top,
   tyre,
   win,
 } from "../race/engine";
@@ -25,6 +28,7 @@ import {
   TY,
   dl,
   heat,
+  kind,
   kinds,
   lapTicks,
   ln,
@@ -82,6 +86,7 @@ export const strategy: Screen = {
       () => Math.max(1, N - 4),
       1,
       () => Math.round(N * 0.62),
+      v => Math.max(v, Math.min(lap(), N - 4)), // a lap that is gone is no choice any more
     ),
     dl(
       "Time in the pits",
@@ -100,7 +105,8 @@ export const strategy: Screen = {
     if (!c && !ended() && !me().out && /[IW]/.test(tyre(me())))
       return `${nm(S.sel)} is on wet-weather tyres. The model plans dry stops only.`;
     if (!c || me().out) return `No stop left to plan for ${nm(S.sel)}.`;
-    const now = c[5][Math.max(0, lap() - c[4])] ?? 0;
+    const now = c[5][clamp(lap() - c[4], 0, c[5].length - 1)];
+    if (c[3]) return `${nm(S.sel)} can go to the flag without another stop. One now would cost ${now.toFixed(1)} s.`;
     return now < 1
       ? `Now is as good as any: ${nm(S.sel)} loses under a second by stopping this lap.`
       : `Stay out, ${nm(S.sel)}. Lap ${c[1]} is cheapest, and stopping now costs ${now.toFixed(1)} s more.`;
@@ -164,8 +170,10 @@ export const strategy: Screen = {
       svg(
         W,
         h,
-        rc(X(c[0][0]), 6, X(c[0][1]) - X(c[0][0]), h - 40, "var(--i)", 8, 0.1) +
-          tx((X(c[0][0]) + X(c[0][1])) / 2, 24, `Good window, laps ${c[0][0]} to ${c[0][1]}`, "middle") +
+        (c[3]
+          ? tx(W / 2, 24, "No stop needed. This is what one would cost.", "middle")
+          : rc(X(c[0][0]), 6, X(c[0][1]) - X(c[0][0]), h - 40, "var(--i)", 8, 0.1) +
+            tx((X(c[0][0]) + X(c[0][1])) / 2, 24, `Good window, laps ${c[0][0]} to ${c[0][1]}`, "middle")) +
           `<path d="M${pt.map(q => q[0].toFixed(1) + " " + q[1].toFixed(1)).join("L")}L${pt[pt.length - 1][0]} ${h - 30}L${pt[0][0]} ${h - 30}Z" fill="${BY[S.sel].pc}" fill-opacity=".28"/>` +
           ln(pt, "var(--i)", 4) +
           `<path d="M${X(L)} 34V${h - 30}" stroke="var(--a)" stroke-width="3"/><circle cx="${X(L)}" cy="${Y(cost)}" r="10" fill="var(--a)" stroke="var(--s)" stroke-width="3"/>` +
@@ -176,7 +184,7 @@ export const strategy: Screen = {
       ) +
       `</div>` +
       (w > 540
-        ? `<div style="display:grid;align-content:start;gap:16px;padding-top:6px"><div><span class="d">Stopping on lap ${L}</span><br><span class="big">${cost < 0.05 ? "0.0" : "+" + cost.toFixed(1)}<span style="font-size:.4em"> s</span></span></div><div style="border-top:1px solid var(--ln);padding-top:14px;font-size:16px;line-height:1.5"><b style="font-size:19px">If ${BY[S.sel].sn} stops now</b><br>back out ${nth(rj.p)}${rj.ah ? `, ${(rj.g - rj.ah.gap).toFixed(1)} s behind ${rj.ah.d.sn}` : ""}${rj.be ? ` and ${(rj.be.gap - rj.g).toFixed(1)} s ahead of ${rj.be.d.sn}` : ""}.</div><div class="row" style="grid-template-columns:auto 1fr;border:0;padding:0">${ty(c[2][0])}<span>${TY[c[2][0]][0]}s fit best next</span></div><p class="d" style="margin:0;font-size:14px">Our model stops about five laps later than real teams do.</p></div>`
+        ? `<div style="display:grid;align-content:start;gap:16px;padding-top:6px"><div><span class="d">Stopping on lap ${L}</span><br><span class="big" style="white-space:nowrap${cost < 9.95 ? "" : ";font-stretch:80%"}">${cost < 0.05 ? "0.0" : "+" + cost.toFixed(1)}<span style="font-size:.4em"> s</span></span></div><div style="border-top:1px solid var(--ln);padding-top:14px;font-size:16px;line-height:1.5"><b style="font-size:19px">If ${BY[S.sel].sn} stops now</b><br>back out ${nth(rj.p)}${rj.ah ? `, ${(rj.g - rj.ah.gap).toFixed(1)} s behind ${rj.ah.d.sn}` : ""}${rj.be ? ` and ${(rj.be.gap - rj.g).toFixed(1)} s ahead of ${rj.be.d.sn}` : ""}.</div>${c[3] ? "" : `<div class="row" style="grid-template-columns:auto 1fr;border:0;padding:0">${ty(c[2][0])}<span>${TY[c[2][0]][0]}s fit best next</span></div>`}<p class="d" style="margin:0;font-size:14px">Our model stops about five laps later than real teams do.</p></div>`
         : "") +
       "</div>"
     );
@@ -293,36 +301,41 @@ export const prediction: Screen = {
       () => Math.max(1, D.length - 2),
       1,
       1,
-      v => (v == 1 ? "Win" : v),
+      v => (top(v) == 1 ? "Win" : top(v)),
     ),
     pick("Drivers", ["Ten", "All"]),
-    pick("Result", ["Hidden", "Shown"]),
+    Object.assign(pick("Result", ["Hidden", "Shown"]), { race: 1 as const }),
     null,
   ],
   needs: () => ["prediction"],
-  say: v => {
+  say: ([n]) => {
     const runs = R.sims.race.toLocaleString("en"),
-      p = (c: string) => share_((R.pred.find(q => q[0] == c)?.[8] || []).slice(0, v[0]).reduce((x, y) => x + y, 0));
-    return v[0] == 1
+      p = (c: string) => share_(chance(c, n));
+    return top(n) == 1
       ? `${nm(S.sel)} won ${p(S.sel)} of ${runs} simulated races, ${nm(S.riv)} ${p(S.riv)}.`
-      : `${nm(S.sel)} finished in the top ${v[0]} in ${p(S.sel)} of ${runs} simulated races.`;
+      : `${nm(S.sel)} finished in the top ${top(n)} in ${p(S.sel)} of ${runs} simulated races.`;
   },
   r: (w, h, v) => {
-    const a = [...R.pred]
-        .map((q): [string, number, number[]] => [q[0], q[8].slice(0, v[0]).reduce((x, y) => x + y, 0), q[8]])
+    const a = R.pred
+        .map((q): [string, number, number[], number[]] => [q[0], chance(q[0], v[0]), q[8], q.slice(5, 8) as number[]])
         .sort((x, y) => y[1] - x[1])
         .slice(0, v[1] ? 99 : 10),
       rh = (h - 20) / a.length,
       nar = w < 480,
       bw = w * (nar ? 0.42 : 0.3),
       x0 = 132 + bw + 70,
-      cw = (w - x0) / a[0][2].length,
-      mx = a[0][1] || 1;
+      cw = (w - x0) / (a[0][2].length || D.length),
+      mx = a[0][1] || 1,
+      made = R.foretold ? "Saved before the race." : "Worked out after the race, from what was known before it.",
+      ring = v[2] && !S.hide && R.race,
+      last = eachPlace()
+        ? ring && "The ring is where they finished."
+        : `The bar holds 8 of 10 races${ring ? ", the ring is where they finished" : ""}.`;
     return svg(
       w,
       h,
       a
-        .map(([c, p, f], i) => {
+        .map(([c, p, f, [low, mid, high]], i) => {
           const d = who(c),
             y = i * rh,
             m = c == S.sel,
@@ -341,21 +354,22 @@ export const prediction: Screen = {
             ) +
             (nar
               ? ""
-              : f
-                  .map((q, k) =>
-                    rc(x0 + k * cw, yy, cw - 2, bh, k < v[0] ? d.pc : "var(--i)", 2, clamp(0.05 + q * 2.4, 0, 1)),
-                  )
-                  .join("")) +
-            (v[2] && !S.hide && !nar && BY[c] && R.race
+              : !f.length
+                ? rc(x0 + (low - 1) * cw, yy + bh * 0.25, (high - low + 1) * cw - 2, bh * 0.5, d.pc, 4, 0.45) +
+                  rc(x0 + (mid - 1) * cw, yy, cw - 2, bh, d.pc, 3)
+                : f
+                    .map((q, k) =>
+                      rc(x0 + k * cw, yy, cw - 2, bh, k < v[0] ? d.pc : "var(--i)", 2, clamp(0.05 + q * 2.4, 0, 1)),
+                    )
+                    .join("")) +
+            (ring && !nar && BY[c]
               ? `<circle cx="${x0 + (BY[c].fin - 0.5) * cw}" cy="${y + rh / 2}" r="${Math.min(8, rh / 2 - 2)}" fill="none" stroke="var(--a)" stroke-width="3"/>`
               : "")
           );
         })
         .join("") +
-        (nar
-          ? ""
-          : tx(x0, h - 3, "First") +
-            tx(w, h - 3, v[2] && !S.hide ? "Last. The ring is where they finished." : "Last", "end")),
+        ((nar ? w : x0) > made.length * 6.6 ? tx(0, h - 3, made) : "") +
+        (nar ? "" : tx(x0, h - 3, "First") + tx(w, h - 3, last ? "Last. " + last : "Last", "end")),
       "Chances for each driver",
     );
   },
@@ -409,8 +423,8 @@ export const stewards: Screen = {
                   : /GREEN|CLEAR/.test(m[5] || "")
                     ? "g"
                     : "y",
-      K = kinds[m[2]] ?? kinds.other;
-    return `<div class="two" style="position:absolute;inset:0;grid-template-columns:${w > 540 ? "56% 1fr" : "1fr"}"><div style="display:grid;grid-auto-rows:46px;align-content:start">${b.map((q, i) => `<div class="row ${i ? "" : "me"}" style="grid-template-columns:60px 50px minmax(0,1fr)"><span class="${i ? "d" : ""}">${when(q)}</span><b>${q[4][0] || ""}</b><span>${q[2] == "other" ? cap(q[6]) : (kinds[q[2]] ?? kinds.other) + (q[3] ? ", " + q[3].toLowerCase() : "")}</span></div>`).join("")}</div>${w > 540 ? `<div style="display:grid;align-content:start;gap:14px">${fl == "x" ? `<svg viewBox="0 0 200 90" style="width:min(230px,70%);height:auto"><rect x="3" y="8" width="194" height="70" rx="12" fill="none" stroke="var(--i)" stroke-width="5"/><text x="100" y="54" text-anchor="middle" style="font:760 30px 'Science Gothic';fill:var(--i)">${(m[6].match(/\d:\d\d\.\d+/) || ["Lap"])[0]}</text><path d="M18 68L182 18" stroke="#ff4a3d" stroke-width="9" stroke-linecap="round"/></svg>` : `<svg viewBox="0 0 200 120" style="width:min(230px,70%);height:auto"><path d="M14 6v112" stroke="var(--i)" stroke-width="7" stroke-linecap="round"/><path d="M18 10c40-14 62 16 104 2 20-7 40-6 64 0v62c-24-6-44-7-64 0-42 14-64-16-104-2z" fill="${{ y: "#ffd000", b: "#111", c: "#fff", p: "#ff4a3d", g: "#35c46a" }[fl]}" stroke="var(--i3)" stroke-width="1.5"/>${fl == "b" ? '<path d="M18 10c40-14 62 16 104 2 20-7 40-6 64 0L18 72z" fill="#fff"/>' : ""}</svg>`}<b style="font-size:24px;line-height:1.1">${K}${m[4].length ? ": " + m[4].map(c => (BY[c] ? BY[c].sn : c)).join(" and ") : ""}</b><span style="font-size:16px;line-height:1.5">${m[3] ? cap(m[3]) : m[2] == "other" ? cap(m[6]) : "An incident" + (m[6].match(/TURN \d+/)?.[0].replace("TURN", " at turn") ?? "")}.<br><span class="d">${what[K]}</span></span></div>` : ""}</div>`;
+      K = kind(m);
+    return `<div class="two" style="position:absolute;inset:0;grid-template-columns:${w > 540 ? "56% 1fr" : "1fr"}"><div style="display:grid;grid-auto-rows:46px;align-content:start">${b.map((q, i) => `<div class="row ${i ? "" : "me"}" style="grid-template-columns:60px 50px minmax(0,1fr)"><span class="${i ? "d" : ""}">${when(q)}</span><b>${q[4][0] || ""}</b><span>${q[2] == "other" ? cap(q[6]) : kind(q) + (q[3] ? ", " + q[3].toLowerCase() : "")}</span></div>`).join("")}</div>${w > 540 ? `<div style="display:grid;align-content:start;gap:14px">${fl == "x" ? `<svg viewBox="0 0 200 90" style="width:min(230px,70%);height:auto"><rect x="3" y="8" width="194" height="70" rx="12" fill="none" stroke="var(--i)" stroke-width="5"/><text x="100" y="54" text-anchor="middle" style="font:760 30px 'Science Gothic';fill:var(--i)">${(m[6].match(/\d:\d\d\.\d+/) || ["Lap"])[0]}</text><path d="M18 68L182 18" stroke="#ff4a3d" stroke-width="9" stroke-linecap="round"/></svg>` : `<svg viewBox="0 0 200 120" style="width:min(230px,70%);height:auto"><path d="M14 6v112" stroke="var(--i)" stroke-width="7" stroke-linecap="round"/><path d="M18 10c40-14 62 16 104 2 20-7 40-6 64 0v62c-24-6-44-7-64 0-42 14-64-16-104-2z" fill="${{ y: "#ffd000", b: "#111", c: "#fff", p: "#ff4a3d", g: "#35c46a" }[fl]}" stroke="var(--i3)" stroke-width="1.5"/>${fl == "b" ? '<path d="M18 10c40-14 62 16 104 2 20-7 40-6 64 0L18 72z" fill="#fff"/>' : ""}</svg>`}<b style="font-size:24px;line-height:1.1">${K}${m[4].length ? ": " + m[4].map(c => (BY[c] ? BY[c].sn : c)).join(" and ") : ""}</b><span style="font-size:16px;line-height:1.5">${m[3] ? cap(m[3]) : m[2] == "other" ? cap(m[6]) : "An incident" + (m[6].match(/TURN \d+/)?.[0].replace("TURN", " at turn") ?? "")}.<br><span class="d">${what[kinds[m[2]] ?? kinds.other]}</span></span></div>` : ""}</div>`;
   },
   lap: 1,
 };

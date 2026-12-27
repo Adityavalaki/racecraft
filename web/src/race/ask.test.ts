@@ -81,7 +81,7 @@ test("an answer for the session before does not land on the next one", async () 
 test("what a stop costs is asked lap by lap, with an earlier lap's answer until the new one is in", async () => {
   open("2026_20_R");
   expect(lacks("win")).toBe("Working out what a stop costs.");
-  await asked[0].answer({ cars: [] });
+  await asked[0].answer({ cars: [], model: { pit_loss_s: 20 } });
   expect(lacks("win")).toBe("");
   S.t = 200; // two laps done
   rank();

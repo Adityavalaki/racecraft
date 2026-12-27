@@ -10,7 +10,7 @@ import { $, $$, HTOP, VMAX, VMIN, drawMap, pair } from "../views/parts";
 import { app, set, sheet } from "./dom";
 import { firstTwo } from "./head";
 import { followed, place, show, slow } from "./page";
-import { P, VIEW, bare, fk, raceOnly, rounds, secret } from "./view";
+import { P, VIEW, bare, fk, rounds, secret, without } from "./view";
 
 /* ---------- choices */
 const ctl = (k: string, only?: number[]) =>
@@ -48,7 +48,7 @@ export function controls() {
   $("#lay")!.hidden = bare(); // there is only one way to look at it
   for (const b of $$("#lay [data-l]")) {
     b.setAttribute("aria-pressed", String(b.dataset.l == (P.four ? "four" : m)));
-    b.hidden = !!raceOnly() && /model|both/.test(b.dataset.l!); // it has no picture here
+    b.hidden = !!without() && /model|both/.test(b.dataset.l!); // it has no picture here
   }
 }
 /** A choice was made; live: a slider is still moving. */

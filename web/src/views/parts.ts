@@ -386,7 +386,8 @@ export function drawMap(c: HTMLCanvasElement, t: number, paint: number) {
     g.stroke();
   }
   g.globalAlpha = 1;
-  const last = (o: Place) => (o.d.c == S.sel ? 2 : o.d.c == S.riv ? 1 : 0); // yours on top
+  const last = (o: Place) => (o.d.c == S.sel ? 2 : o.d.c == S.riv ? 1 : 0), // yours on top
+    mine = at(far(d));
   for (const o of [...O].reverse().sort((a, b) => last(a) - last(b))) {
     if (o.out || away(o.d)) continue;
     const p = at(far(o.d)),
@@ -398,8 +399,10 @@ export function drawMap(c: HTMLCanvasElement, t: number, paint: number) {
     disc(p, f ? 4.5 : 3.2, o.d.two ? "#e8ff2a" : "#0a0a0a");
     if (f || e || !o.i) {
       g.font = `700 ${f ? 16 : 13}px "Science Gothic",sans-serif`;
-      const y = p[1] - rr - (f ? 15 : 11),
-        wd = g.measureText(o.d.c).width;
+      const wd = g.measureText(o.d.c).width,
+        // beside its car where your driver's name leaves no room above it
+        side = f || Math.abs(p[0] - mine[0]) > 44 || Math.abs(p[1] - mine[1]) > 30 ? 0 : p[0] < mine[0] ? -1 : 1,
+        y = side ? p[1] : p[1] - rr - (f ? 15 : 11);
       if (f) {
         g.fillStyle = ink;
         g.beginPath();
@@ -407,7 +410,7 @@ export function drawMap(c: HTMLCanvasElement, t: number, paint: number) {
         g.fill();
       }
       g.fillStyle = f ? bg : ink;
-      g.fillText(o.d.c, p[0], y + 1);
+      g.fillText(o.d.c, p[0] + side * (rr + wd / 2 + 6), y + 1);
     }
   }
   if (!paint) return;
@@ -462,6 +465,11 @@ export const kinds: Record<string, string> = {
   warning: "Warning",
   other: "Race control",
 };
+/** What a message says, with the seconds of a penalty. */
+export const kind = (m: Message) => {
+  const s = m[2] == "time_penalty" && m[6].match(/(\d+) SECOND/)?.[1];
+  return s ? `${s} s time penalty` : (kinds[m[2]] ?? kinds.other);
+};
 export const what: Record<string, string> = {
   Noted: "The stewards have seen it. Most of these go no further.",
   "To be looked at after the race": "Nothing changes now. A penalty could still be added to the result.",
@@ -487,7 +495,7 @@ let FEED: Message[] = [];
 export const says = (m: Message) =>
   /other|yellow/.test(m[2])
     ? cap(m[6])
-    : `<b>${list(m[4].map(c => (BY[c] ? BY[c].sn : c))) || "Race control"}</b> ${(kinds[m[2]] ?? kinds.other).toLowerCase()}${m[3] ? ", " + m[3].toLowerCase().replace(/fia/g, "FIA") : ""}`;
+    : `<b>${list(m[4].map(c => (BY[c] ? BY[c].sn : c))) || "Race control"}</b> ${kind(m).toLowerCase()}${m[3] ? ", " + m[3].toLowerCase().replace(/fia/g, "FIA") : ""}`;
 const flagIcon = (c: Conditions) =>
   `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 2v20" stroke="var(--i)" stroke-width="2.4" stroke-linecap="round"/>${c.end ? '<path d="M5 3h15v11H5z" fill="#fff"/><path d="M5 3h5v3.7H5zM15 3h5v3.7h-5zM10 6.7h5v3.6h-5zM5 10.3h5V14H5zM15 10.3h5V14h-5z" fill="#16181a"/><path d="M5 3h15v11H5z" fill="none" stroke="var(--i3)"/>' : `<path d="M5 3c5-2 9 2 15 0v11c-6 2-10-2-15 0z" fill="${c.stop == "red" ? CP.dn : c.stop || c.yellow ? CP.mid : CP.up}"/>`}</svg>`;
 const halted = { sc: "Safety car", vsc: "Virtual safety car", red: "Red flag" };
@@ -505,6 +513,7 @@ export const strip = (w: number) => {
       R.over.length && f(c.over ? "On" : "Off", overtake()),
       c.air != null && f(c.air.toFixed(1) + "°", "Air"),
       c.track != null && f(Math.round(c.track) + "°", "Track surface"),
+      R.wx.some(q => q[5]) && f(c.rain ? "Rain" : "Dry", "Weather"), // only where it rained at all
       c.wind != null && f(`${spd(c.wind * 3.6)} ${unit()}`, "Wind"),
     ].filter(Boolean);
   return `<div class="cond" style="grid-template-columns:repeat(${w < 340 ? 2 : w < 620 ? 3 : all.length},auto)">${all.join("")}</div>`;

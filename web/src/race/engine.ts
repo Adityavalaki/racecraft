@@ -235,6 +235,16 @@ export const win = () => {
   return w;
 };
 export const plan = (d: Driver): Cost | undefined => win().cars[d.c];
+/** The forecast has a chance for every single place. The oldest ones know only the win, the podium and the points (D-026). */
+export const eachPlace = () => !R.pred.length || R.pred.some(q => q[8].length);
+/** What was asked, "in the top n", or the nearest question that an old forecast has an answer to. */
+export const top = (n: number) => (eachPlace() ? n : n < 2 ? 1 : n < 7 ? 3 : /^sprint/i.test(R.session) ? 8 : 10);
+export const chance = (c: string, n: number) => {
+  const q = R.pred.find(q => q[0] == c),
+    to = top(n);
+  if (!q) return 0;
+  return q[8].length ? q[8].slice(0, to).reduce((a, b) => a + b, 0) : to == 1 ? q[1] : to == 3 ? q[2] : q[3];
+};
 
 /* ---------- the day itself: weather, flags, grip and overtake mode at any second, as the sensors and race control had it */
 export const atT = <T extends (number | null)[]>(a: T[], t: number): T | undefined => {
@@ -252,6 +262,7 @@ export const cond = (t: number) => {
     air: w?.[1] ?? null,
     track: w?.[2] ?? null,
     wind: w?.[4] ?? null,
+    rain: !!w?.[5],
     low: atT(R.grip, t)?.[1] ?? 0,
     over: atT(R.over, t)?.[1] ?? null,
     yellow: y ? y[3] : null,
@@ -295,7 +306,8 @@ export const fate = (d: Driver) =>
       ? "did not start"
       : `is out of the ${R.session.toLowerCase()}`;
 export const nth = (n: number) => n + (["th", "st", "nd", "rd"][((n % 100) >> 3) ^ 1 && n % 10] || "th");
-export const share_ = (p: number) => (p < 0.0005 ? "none" : p < 0.01 ? "under 1%" : Math.round(p * 100) + "%");
+export const share_ = (p: number) =>
+  !p ? "none" : p < 0.01 ? "under 1%" : p > 0.99 && p < 1 ? "over 99%" : Math.round(p * 100) + "%";
 export const plural = (n: number, w: string) => `${n} ${w}${n == 1 ? "" : "s"}`;
 export const list = (a: (string | number)[]) =>
   a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a.at(-1);

@@ -24,7 +24,7 @@ export const standings: Screen = {
     const c = S.sel;
     if (v[1] == 2) {
       const p = R.title.find(q => q[0] == c)?.[1] || 0;
-      return `${nm(c)} is champion in ${p > 0.9995 ? "every one" : share_(p)} of ${R.sims.season.toLocaleString("en")} simulated seasons.`;
+      return `${nm(c)} is champion in ${p >= 1 ? "every one" : share_(p)} of ${R.sims.season.toLocaleString("en")} simulated seasons.`;
     }
     const a = champ(v),
       t = v[1] == 1,
@@ -59,7 +59,15 @@ export const standings: Screen = {
                 tx(
                   120 + bw,
                   y + rh / 2 + 5,
-                  p > 99.95 ? "100%" : p < 0.05 ? "none" : p.toFixed(1) + "%",
+                  p >= 100
+                    ? "100%"
+                    : p > 99.9
+                      ? "over 99.9%"
+                      : !p
+                        ? "none"
+                        : p < 0.1
+                          ? "under 0.1%"
+                          : p.toFixed(1) + "%",
                   "start",
                   "hi",
                 ) +

@@ -24,7 +24,7 @@ import { toast } from "./dom";
 import * as first from "./first";
 import * as list from "./list";
 import { controls, figure } from "./panel";
-import { colour, go, slow, stale, teams, veil, wake } from "./page";
+import { colour, go, place, slow, stale, teams, veil, wake } from "./page";
 import * as settings from "./settings";
 import * as stage from "./stage";
 import { P } from "./view";
@@ -141,6 +141,7 @@ ask.onAnswer(() => {
   FO.learn();
   teams();
   veil();
+  place(); // an answer without a picture leaves the room to the numbers
   controls();
   stale();
   slow();
