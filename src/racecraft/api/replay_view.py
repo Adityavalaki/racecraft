@@ -69,7 +69,7 @@ def of(data) -> dict:
                   "x": [p[0] for p in home.outline[:-1]], "y": [p[1] for p in home.outline[:-1]], "z": home.heights},
         "corners": corners,
         "drivers": drivers,
-        "parts": _parts(data.race_control, t0) if qualifying else [],
+        "parts": _silent_parts(_parts(data.race_control, t0), drivers, _best_by_part(data.session_key)) if qualifying else [],
         "messages": [[_round(m["t"] - t0, 1), m["lap"], m["kind"], m["reason"],
                       [codes.get(int(n), str(n)) for n in m["cars"]], m["flag"], m["message"]] for m in said],
         "weather": _weather(data.weather, t0),
@@ -295,6 +295,34 @@ def _parts(race_control: pd.DataFrame, t0: float) -> list[float]:
         elif over and text.startswith("GREEN LIGHT"):
             starts.append(_round(row.t - t0, 1))
             over = False
+    return starts
+
+
+def _best_by_part(session_key: str) -> dict[int, list]:
+    """Each car's best time in the three parts, from the result. None: it was out before that part."""
+    con = connect()
+    if not has_table(con, "results"):
+        return {}
+    rows = con.execute("select driver_number, q1_s, q2_s, q3_s from results where session_key = ?", [session_key]).fetchall()
+    return {int(number): [_round(v, 3) for v in times] for number, *times in rows}
+
+
+def _silent_parts(starts: list[float], drivers: list[dict], best: dict[int, list]) -> list[float]:
+    """
+    Race control can fall silent in a recording (São Paulo 2026). Then the result says where a part ended: after the last lap
+    that gave a car its best time in it. The next part began when a car that has a time there left its garage after that.
+    """
+    starts = list(starts)
+    for part in range(len(starts), 3):
+        times = {d["number"]: best.get(d["number"], [None] * 3) for d in drivers}
+        ended = max((end for d in drivers for end, time in zip(d["end"], d["time"])
+                     if time is not None and time == times[d["number"]][part - 1] and end is not None and end > starts[-1]),
+                    default=None)
+        out = [run[0] for d in drivers for run in d["runs"]
+               if ended is not None and times[d["number"]][part] is not None and run[0] > ended]
+        if not out:
+            break
+        starts.append(min(out))
     return starts
 
 

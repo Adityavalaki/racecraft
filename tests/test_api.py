@@ -463,6 +463,18 @@ def test_a_part_of_qualifying_ends_with_its_flag_and_not_with_a_red_one():
     assert replay_view._parts(said.iloc[:0], 0) == [0.0]
 
 
+def test_the_result_says_when_a_part_began_that_race_control_did_not_announce():
+    def driver(number, laps, runs):
+        return {"number": number, "end": [end for end, _ in laps], "time": [time for _, time in laps], "runs": runs}
+    drivers = [driver(4, [(1200, 81.0), (2100, 80.0), (3000, 79.5)], [[1000, 1300], [2000, 2200], [2900, 3100]]),
+               driver(1, [(1250, 80.5), (2300, 80.5), (None, None)], [[1100, 1300], [2150, 2400], [2850, 3100]]),
+               driver(9, [(1240, 82.0), (2350, 81.0)], [[1100, 1300], [2250, 2380], [2600, 2650]])]      # out after part 2
+    best = {4: [81.0, 80.0, 79.5], 1: [80.5, 80.5, 80.1], 9: [82.0, 81.0, None]}
+    assert replay_view._silent_parts([0.0, 1900.0], drivers, best) == [0.0, 1900.0, 2850]
+    assert replay_view._silent_parts([0.0, 1900.0, 2800.0], drivers, best) == [0.0, 1900.0, 2800.0]    # race control knows better
+    assert replay_view._silent_parts([0.0], drivers, {}) == [0.0]
+
+
 def test_a_car_is_out_from_leaving_the_pits_until_it_is_back():
     t = np.arange(0.0, 2000.0, 0.5)
     out = ((t > 100) & (t < 400)) | ((t > 1000) & (t < 1300))        # drives twice; between them it stands in its garage
