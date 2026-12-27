@@ -1689,7 +1689,7 @@ src/racecraft/
   app/autosync.py          the sync button pressed every fifteen minutes
   app/shortcuts.py         Desktop and Start menu icons
 tests/                     offline tests, no network
-web/                       React + Vite interface (npm test, npm run build)
+web/                       the interface: TypeScript, WebGL, Vite (npm test, npm run build)
 ```
 
 ## Verification status

@@ -102,7 +102,7 @@ out += ["=" * 78, "PART 3: other", "=" * 78, "",
         "Python 3.11 runtime and its standard library: Python Software Foundation License.",
         "Microsoft Visual C++ runtime DLLs (VCRUNTIME140*.dll, api-ms-win-*.dll): redistributable under Microsoft's terms",
         "for the Visual C++ Redistributable.",
-        "Fonts Titillium Web, Inter and JetBrains Mono (via Fontsource): SIL Open Font License 1.1, texts above.",
+        "Fonts Science Gothic and Google Sans Flex (via Fontsource): SIL Open Font License 1.1, texts above.",
         ""]
 Path("THIRD_PARTY_NOTICES.txt").write_text("\n".join(out).replace("\r\n", "\n"), encoding="utf-8")
 print(len(python_rows), "Python packages;", len(js_rows), "JavaScript packages")

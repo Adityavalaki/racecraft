@@ -24,6 +24,7 @@ vanishing.
 from __future__ import annotations
 
 import argparse
+import html
 import logging
 import os
 import sys
@@ -45,18 +46,52 @@ ICON = (resources.bundle_dir() / "racecraft" / "app" / "racecraft.ico" if resour
         else Path(__file__).with_name("racecraft.ico"))
 READY_TIMEOUT_S = 60
 
-STARTING = """<!doctype html><html><head><meta charset="utf-8"><style>
-html,body{margin:0;height:100%;background:#0A0A0C;color:#a8b4c1;
-font:14px/1.5 "Segoe UI",system-ui,sans-serif;display:flex;align-items:center;justify-content:center}
-b{display:block;color:#ff7a33;font:700 18px "Segoe UI";letter-spacing:.3em;margin-bottom:.4em}
-</style></head><body><div><b>RACECRAFT</b>Starting… loading the lake and the models.</div></body></html>"""
+# The ground and the ink of the page's two looks (web/src/ui/page.css), for what is on screen before the page is.
+LOOKS = {"light": ("#EFECE4", "#14201B"), "dark": ("#0E1110", "#EEF1EC")}
 
-FAILED = """<!doctype html><html><head><meta charset="utf-8"><style>
-html,body{{margin:0;height:100%;background:#0A0A0C;color:#e4e9ef;
-font:14px/1.6 "Segoe UI",system-ui,sans-serif;display:flex;align-items:center;justify-content:center}}
-div{{max-width:560px;padding:24px}} b{{color:#f0656a}} code{{color:#a8b4c1}}
-</style></head><body><div><b>Racecraft could not start.</b><br>{reason}<br><br>
-<code>The details are in {log}</code></div></body></html>"""
+
+def look_file() -> Path:
+    return config.DATA_DIR / "look.txt"
+
+
+def look() -> str:
+    """Light or dark, as the page said it last (`keep_look`). Light on the first day."""
+    try:
+        name = look_file().read_text(encoding="utf-8").strip()
+    except OSError:
+        return "light"
+    return name if name in LOOKS else "light"
+
+
+def keep_look(name: str) -> dict:
+    """The page has another look now: the next start has it from the first moment, instead of flashing in the other one."""
+    from fastapi import HTTPException
+
+    if name not in LOOKS:
+        raise HTTPException(status_code=400, detail="light or dark")
+    look_file().write_text(name, encoding="utf-8")
+    return {"ok": True}
+
+
+def plain_page(body: str) -> str:
+    """A page for the time without the interface, on the same ground."""
+    ground, ink = LOOKS[look()]
+    return f"""<!doctype html><html><head><meta charset="utf-8"><style>
+html,body{{margin:0;height:100%;background:{ground};color:{ink};font:15px/1.6 "Segoe UI",system-ui,sans-serif}}
+div{{position:fixed;left:50%;top:46%;translate:-50% -50%;max-width:560px;text-align:center}}
+section{{display:flex;gap:12px;background:#121715;border-radius:16px;padding:16px;margin:0 auto 16px;width:max-content}}
+i{{display:grid;gap:9px}} i:before,i:after{{content:"";width:34px;height:34px;border-radius:50%;background:#33120d}}
+</style></head><body><div>{body}</div></body></html>"""
+
+
+def starting() -> str:
+    """Five dark lamps, where the page lights its own a moment later."""
+    return plain_page("<section><i></i><i></i><i></i><i></i><i></i></section><b>Racecraft</b>")
+
+
+def failed(reason: str, log_file: Path) -> str:
+    return plain_page(f"<b>Racecraft could not start.</b><br>{html.escape(reason)}<br><br>"
+                      f"The details are in {html.escape(str(log_file))}")
 
 
 # ------------------------------------------------------------------ helpers
@@ -204,8 +239,8 @@ def _open_window(webview, sock, parts: dict, log_file) -> None:
     """Show the window and serve the app into it; returns when the window closes."""
     set_app_identity()
     webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
-    window = webview.create_window(TITLE, html=STARTING, width=1440, height=900,
-                                   min_size=(1024, 700), background_color="#0A0A0C")
+    window = webview.create_window(TITLE, html=starting(), width=1440, height=900,
+                                   min_size=(1024, 700), background_color=LOOKS[look()][0])
     window.events.shown += lambda: set_window_icon(window)
 
     def boot() -> None:
@@ -221,6 +256,7 @@ def _open_window(webview, sock, parts: dict, log_file) -> None:
                 return {"ok": True}
 
             api.add_api_route("/api/app/focus", focus, methods=["POST"])
+            api.add_api_route("/api/app/look", keep_look, methods=["POST"])
             # Recorded before starting, so closing the window stops a partial start.
             server = ServerThread(api, sock)
             parts["server"] = server
@@ -231,7 +267,8 @@ def _open_window(webview, sock, parts: dict, log_file) -> None:
             # own window.open would land in the system browser. They follow the
             # replay, so they close with it.
             features = FeatureWindows(server.url, webview.create_window,
-                                      on_created=lambda w: _give_icon(w), bring_forward=bring_to_front)
+                                      on_created=lambda w: _give_icon(w), bring_forward=bring_to_front,
+                                      ground=lambda: LOOKS[look()][0])
 
             def open_window(feature: str, session: str) -> dict:
                 try:
@@ -252,7 +289,7 @@ def _open_window(webview, sock, parts: dict, log_file) -> None:
             auto.start()
         except Exception as error:
             log.exception("could not start")
-            window.load_html(FAILED.format(reason=f"{type(error).__name__}: {error}", log=log_file))
+            window.load_html(failed(f"{type(error).__name__}: {error}", log_file))
 
     # Not private: private mode wipes the WebView2 profile at exit, which lost the
     # saved panel layout on every restart, and each window would have had a

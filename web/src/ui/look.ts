@@ -5,6 +5,7 @@ import { $ } from "../views/parts";
 import { toast } from "./dom";
 import { recolour } from "./page";
 import { keep, kept } from "./store";
+import { SOLO } from "./view";
 
 /** cb: easier to tell apart, no red beside green */
 export const LOOK = { dark: kept().dark === true, cb: kept().cb === true };
@@ -30,6 +31,8 @@ sign();
 export function setLook(q: Partial<typeof LOOK>) {
   Object.assign(LOOK, q);
   keep(LOOK);
+  if (q.dark != null && !SOLO)
+    void fetch(`/api/app/look?name=${LOOK.dark ? "dark" : "light"}`, { method: "POST" }).catch(() => {}); // for the app's next start
   sign();
   recolour();
 }

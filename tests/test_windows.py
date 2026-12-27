@@ -7,10 +7,14 @@ brings it forward), the URL carries where the window starts, and every feature
 window closes with the replay.
 """
 
+import re
+from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import pytest
+from fastapi import HTTPException
 
+from racecraft.app import main
 from racecraft.app.windows import FEATURES, FeatureWindows
 
 
@@ -63,8 +67,8 @@ def test_a_feature_opens_a_window_at_its_own_url(windows, made):
 
 
 def test_asking_again_brings_the_open_window_forward_instead_of_another(windows, made):
-    windows.open("tower", "2024_01_R")
-    assert windows.open("tower", "2024_01_R") == {"feature": "tower", "opened": False}
+    windows.open("timing", "2024_01_R")
+    assert windows.open("timing", "2024_01_R") == {"feature": "timing", "opened": False}
     assert len(made) == 1
     assert windows.forwarded == [made[0]]
 
@@ -77,7 +81,7 @@ def test_a_closed_window_can_be_opened_again(windows, made):
     assert len(made) == 2
 
 
-@pytest.mark.parametrize("feature", ["", "map", "../tower", "tower?x=1"])
+@pytest.mark.parametrize("feature", ["", "map", "../timing", "timing?x=1"])
 def test_only_known_features_open(windows, made, feature):
     with pytest.raises(ValueError):
         windows.open(feature, "2024_01_R")
@@ -87,12 +91,12 @@ def test_only_known_features_open(windows, made, feature):
 @pytest.mark.parametrize("session", ["", "2024_01_R&x=1", "a b", "../x", "x" * 41])
 def test_a_strange_session_code_never_reaches_a_url(windows, made, session):
     with pytest.raises(ValueError):
-        windows.open("tower", session)
+        windows.open("timing", session)
     assert made == []
 
 
 def test_every_feature_window_closes_with_the_replay(windows, made):
-    for feature in ("tower", "strategy", "stewards"):
+    for feature in ("timing", "strategy", "stewards"):
         windows.open(feature, "2024_01_R")
     windows.close_all()
     assert all(window.destroyed for window in made)
@@ -100,9 +104,27 @@ def test_every_feature_window_closes_with_the_replay(windows, made):
 
 
 def test_the_page_and_the_app_agree_on_the_features():
-    """web/src/features.ts lists the same ids; a feature missing from either opens nothing."""
-    from pathlib import Path
+    """web/src/views/index.ts lists the same ids in its menu; a screen missing from either opens nothing."""
+    source = (WEB / "views" / "index.ts").read_text(encoding="utf-8")
+    menu = source.split("GROUPS", 1)[1].split("];", 1)[0]
+    assert re.findall(r'"([a-z]+)"', menu) == list(FEATURES)
 
-    source = (Path(__file__).resolve().parents[1] / "web" / "src" / "features.ts").read_text(encoding="utf-8")
-    for feature in FEATURES:
-        assert f'id: "{feature}"' in source, f"{feature} is not in features.ts"
+
+def test_a_window_has_the_ground_of_the_page_before_the_page_is_there(tmp_path, monkeypatch):
+    styles = (WEB / "ui" / "page.css").read_text(encoding="utf-8")
+    monkeypatch.setattr(main.config, "DATA_DIR", tmp_path)
+    assert main.look() == "light"                    # nobody has chosen yet
+    for name, colours in main.LOOKS.items():
+        block = styles.split(f'[data-look="{name}"] {{', 1)[1].split("}", 1)[0]
+        assert [re.search(rf"--{v}: (#\w+);", block)[1].upper() for v in "gk"] == list(colours)
+        assert main.keep_look(name) == {"ok": True}
+        assert main.look() == name
+        assert colours[0] in main.starting()
+    with pytest.raises(HTTPException):
+        main.keep_look("../dark")
+    main.look_file().write_text("mauve", encoding="utf-8")          # changed by hand
+    assert main.look() == "light"
+    assert "&lt;module&gt;" in main.failed("Error in <module>", tmp_path / "app.log")
+
+
+WEB = Path(__file__).resolve().parents[1] / "web" / "src"

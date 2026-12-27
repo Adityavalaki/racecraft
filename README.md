@@ -266,7 +266,7 @@ other sites.
 <summary><b>How it works</b></summary>
 
 ```
- F1 timing feed ──► ingest ──► Parquet lake ──► DuckDB ──► models ──► FastAPI ──► React app
+ F1 timing feed ──► ingest ──► Parquet lake ──► DuckDB ──► models ──► FastAPI ──► interface
  (historic + live)  (checks)   data/lake/       (queries)   (Python)   (JSON API)   desktop window
                                                                                     or browser
 ```
@@ -282,7 +282,7 @@ other sites.
   earlier races, simulate races car by car, and predict results. A model never sees
   the race it is asked about.
 - **The API** (FastAPI) serves any instant of a session and every model's answer.
-- **The interface** (React and TypeScript, built with Vite) draws it.
+- **The interface** (TypeScript and WebGL, built with Vite, no framework) draws it.
 - **The desktop app** wraps it in its own window (pywebview on WebView2).
 
 The full working record, with the measurements behind every number, is in
@@ -391,7 +391,7 @@ racecraft/
 │   │                standings, teammates, starts, qualifying laps, race review
 │   ├── api/         the FastAPI server
 │   └── app/         the desktop app: window, single instance, auto-sync, shortcuts
-├── web/src/         the React interface: screens, panels, styles
+├── web/src/         the interface: the race and its engine, pictures, screens, the page
 ├── tests/           Python tests (offline; `realdata` ones use your data)
 ├── packaging/       building the desktop app and the installer
 ├── site/            the download page
@@ -420,9 +420,9 @@ this repository, and each person's copy fetches its own.
 - **Championship history** for testing the title odds:
   [f1db](https://github.com/f1db/f1db) (CC BY 4.0).
 - **Weather**: [weather data by Open-Meteo.com](https://open-meteo.com) (CC BY 4.0).
-- **Fonts**: Titillium Web, Barlow Condensed and JetBrains Mono (SIL Open Font
-  License), bundled through Fontsource.
-- **Built with** FastF1, DuckDB, pandas, numpy, scipy, FastAPI, React, Vite and
+- **Fonts**: Science Gothic and Google Sans Flex (SIL Open Font License), bundled
+  through Fontsource.
+- **Built with** FastF1, DuckDB, pandas, numpy, scipy, FastAPI, Vite and
   pywebview, each under its own licence.
 
 **Trademarks.** F1, FORMULA 1, the F1 logo and related marks are trademarks of

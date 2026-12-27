@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api, clearAnswers, harmless, LIVE_KEY, prefetchSeason } from "./api";
+import { api, clearAnswers, harmless, LIVE_KEY } from "./api";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -45,32 +45,13 @@ describe("the season screens' shared answers", () => {
     await api.tyreSets(LIVE_KEY);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
-
-  it("stops fetching ahead when the session changes", async () => {
-    const fetchMock = serve();
-    const moved = new AbortController();
-    const running = prefetchSeason("2026_19_R", moved.signal);
-    moved.abort();
-    await running;
-    expect(fetchMock.mock.calls.length).toBeLessThanOrEqual(1);
-  });
-
-  it("fetches a race's screens ahead, each one once, and survives one failing", async () => {
-    const fetchMock = serve();
-    await prefetchSeason("2026_19_R");
-    const urls = fetchMock.mock.calls.map((call) => String((call as unknown as [string])[0]));
-    expect(urls).toContain("/api/sessions/2026_19_R/standings?moment=after");
-    expect(new Set(urls).size).toBe(urls.length);
-    await expect(api.title("2026_19_R", "after")).resolves.toBeDefined();
-    expect(fetchMock).toHaveBeenCalledTimes(urls.length);        // already there when the screen opens
-  });
 });
 
 describe("words from outside", () => {
   it("can never become part of the page", async () => {
     const nasty = { event_name: `<img src=x onerror=alert('1')>`, "<b>": [{ text: `" onclick="go()` }, 4, null, true] };
     serve(nasty);
-    const got = await api.info("2026_19_R");
+    const got = await api.replay("2026_19_R");
     const box = document.createElement("div");
     box.innerHTML = `<p title="${JSON.stringify(got).replaceAll('"', "")}">${(got as unknown as typeof nasty).event_name}</p>`;
     expect(box.querySelectorAll("*").length).toBe(1);

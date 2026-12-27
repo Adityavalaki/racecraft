@@ -1,7 +1,7 @@
-import { renderHook, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
-import { HISTORY_S, WINDOW_S, mergeFrames, plan, sample, usePositions } from "./positions";
-import type { Frames } from "./api";
+/* Where a car is between two recorded points, and how the windows of points are joined. */
+import { describe, expect, it } from "vitest";
+import type { Frames } from "../api";
+import { HISTORY_S, WINDOW_S, mergeFrames, plan, sample } from "./frames";
 
 const frames: Frames = {
   t: [10, 11, 12],
@@ -42,59 +42,6 @@ describe("mergeFrames", () => {
   });
 });
 
-describe("usePositions", () => {
-  it("keeps buffering while the clock ticks, instead of aborting its own requests", async () => {
-    // The bug this covers: fetching used to live in an effect keyed on the
-    // clock, so each of the ~60 re-renders a second aborted the request the
-    // previous one had started. The buffer never arrived and the cars froze,
-    // and selecting a driver froze them the same way.
-    // A real request takes time and honours its abort signal, which is what
-    // made the old implementation fail: it aborted on every clock tick.
-    const fetchMock = vi.fn(
-      (_url: string, options?: { signal?: AbortSignal }) =>
-        new Promise<Response>((resolve, reject) => {
-          const timer = setTimeout(
-            () =>
-              resolve({
-                ok: true,
-                json: async () => ({
-                  t: [0, 1, 2, 3], drivers: { "1": { x: [0, 10, 20, 30], y: [0, 0, 0, 0] } },
-                }),
-              } as Response),
-            30,
-          );
-          options?.signal?.addEventListener("abort", () => {
-            clearTimeout(timer);
-            const error = new Error("aborted");
-            error.name = "AbortError";
-            reject(error);
-          });
-        }),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-
-    const { result, rerender } = renderHook(({ t }) => usePositions("2024_01_R", t, true), {
-      initialProps: { t: 0 },
-    });
-
-    // Keep the clock running throughout, as playback does. The old version
-    // only ever settled once the ticking stopped.
-    let frame = 0;
-    const ticking = setInterval(() => rerender({ t: (frame += 1) * 0.016 }), 16);
-    try {
-      await waitFor(() => expect(Object.keys(result.current.at(1)).length).toBeGreaterThan(0), {
-        timeout: 2000,
-      });
-    } finally {
-      clearInterval(ticking);
-    }
-
-    expect(result.current.at(1)["1"]).toEqual({ x: 10, y: 0 });
-    expect(fetchMock).toHaveBeenCalled();
-    vi.unstubAllGlobals();
-  });
-});
-
 describe("curved interpolation", () => {
   const curve: Frames = {
     t: [0, 1, 2, 3],
@@ -130,7 +77,7 @@ describe("curved interpolation", () => {
 
 describe("playback across window joins", () => {
   // A car at constant speed: x = 100 * t. The server's windows, at the rate and
-  // length the hook really uses, so the join happens where it does in the app.
+  // length the page really uses, so the join happens where it does in the app.
   const SPEED = 100;
   const window = (start: number, end: number, hz = 10): Frames => {
     const count = Math.round((end - start) * hz) + 1;
@@ -158,7 +105,7 @@ describe("playback across window joins", () => {
           : mergeFrames(buffer, pending.frames, now - HISTORY_S);
         pending = null;
       }
-      if (!pending && frame % 7 === 0) {                 // the hook checks every 120 ms
+      if (!pending && frame % 7 === 0) {                 // a look every 120 ms
         const next = plan(buffer, now);
         if (next) {
           pending = {
