@@ -22,6 +22,7 @@ from racecraft.model import strategy
 
 UNDERCUT_RANGE_S = 3.0
 DRY = {"SOFT", "MEDIUM", "HARD"}
+WET = {"INTERMEDIATE", "WET"}
 
 NOTES = [
     "Windows are the stop laps within two seconds of the cheapest, from the strategy model's held-out tyre wear.",
@@ -105,8 +106,11 @@ def for_session(session_key: str, t: float) -> dict:
 
 
 def _compounds_run(laps: pd.DataFrame, t: float) -> dict[int, set[str]]:
-    """Each car's dry compounds on laps it had finished by `t`: the two-compound rule, so far."""
+    """
+    Each car's compounds on laps it had finished by `t`: the two-compound rule, so far. Wet tyres count as well, because
+    whoever has run them is free of that rule: such a car may go to the flag on the first dry set it takes.
+    """
     if laps.empty:
         return {}
-    done = laps[laps["lap_end_t"].notna() & (laps["lap_end_t"] <= t) & laps["compound"].isin(DRY)]
+    done = laps[laps["lap_end_t"].notna() & (laps["lap_end_t"] <= t) & laps["compound"].isin(DRY | WET)]
     return {int(n): set(group["compound"]) for n, group in done.groupby("driver_number")}

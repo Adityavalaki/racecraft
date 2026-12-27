@@ -10,9 +10,11 @@ from fastapi.testclient import TestClient
 
 from racecraft import config
 from racecraft.api import calendar_view
+from racecraft.api import pit_view
 from racecraft.api import replay_view
 from racecraft.api import session as session_store
 from racecraft.api.app import app
+from racecraft.model import strategy
 from racecraft.store import lake
 
 KEY = "2024_01_R"
@@ -473,6 +475,16 @@ def test_the_result_says_when_a_part_began_that_race_control_did_not_announce():
     assert replay_view._silent_parts([0.0, 1900.0], drivers, best) == [0.0, 1900.0, 2850]
     assert replay_view._silent_parts([0.0, 1900.0, 2800.0], drivers, best) == [0.0, 1900.0, 2800.0]    # race control knows better
     assert replay_view._silent_parts([0.0], drivers, {}) == [0.0]
+
+
+def test_a_car_that_ran_wet_tyres_need_not_use_two_dry_compounds():
+    laps = pd.DataFrame({"driver_number": [1, 1, 1, 4, 4, 4], "lap_end_t": [100.0, 200.0, 300.0, 100.0, 200.0, None],
+                         "compound": ["INTERMEDIATE", "SOFT", "HARD", "SOFT", "SOFT", "HARD"]})
+    used = pit_view._compounds_run(laps, 250)
+    assert used == {1: {"INTERMEDIATE", "SOFT"}, 4: {"SOFT"}}                       # and nothing from after that second
+    wear = {"SOFT": 0.06, "MEDIUM": 0.06}
+    after_rain, all_dry = (strategy.stop_window(71, 58, "SOFT", 9, wear, 21.6, used=used[n]) for n in (1, 4))
+    assert after_rain.no_stop and not all_dry.no_stop
 
 
 def test_a_car_is_out_from_leaving_the_pits_until_it_is_back():
