@@ -166,6 +166,13 @@ describe("who is where", () => {
     expect(at(290)).toEqual([["AAA", false], ["CCC", false], ["BBB", false]]);                // it was there then
   });
 
+  it("is on a lap nobody knows more of in a live practice, but not in its garage", () => {
+    E.take(build(replay([
+      car("AAA", null, 90, 3, { runs: [[0, 300]] }), car("BBB", null, 91, 3, { runs: [[0, 273]], pit: [3] }),
+    ], { session_key: "live", end: 300, session: { ...replay([car("AAA", 1, 1, 1)]).session, session_name: "Practice 1" } })));
+    expect(E.D.map((d) => d.last)).toEqual([4, 3]);
+  });
+
   it("says a lap time, a gap in thousandths or that there is no time where nobody races", () => {
     E.take(build(replay([
       car("AAA", null, 88, 3), car("BBB", null, 90, 3), car("CCC", null, 95, 2, { time: [null, null] }), car("DDD", null, 95, 0, { runs: [] }),

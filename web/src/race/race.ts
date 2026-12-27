@@ -212,8 +212,9 @@ export function build(a: Replay): Race {
     const real = d.end.findLastIndex(v => v != null) + 1, // its last lap with a known end
       never = /did not start|withdrew/i.test(d.status),
       run = real > 0 || (d.end.length > 0 && !never && (!race || live || (d.stopped ?? 0) > 5)), // some crash on the first lap
-      more = !done && run && (!race || d.end.length < laps),
       runs = d.runs ?? [],
+      // a live car is on a lap nobody knows more of yet, unless it stands in its garage
+      more = !done && run && (race ? d.end.length < laps : !runs.length || runs[runs.length - 1][1] > a.end - 1),
       T = home(ends(race ? 0 : (d.start[0] ?? 0), d, run ? laps : 0, more, usual, cut), runs), // no lap for a car that never left
       good = d.time.flatMap((v, i): [number, number][] =>
         v != null && T[i + 1] && !d.deleted.includes(i + 1) && !d.pit.includes(i + 1) ? [[T[i + 1], v]] : [],

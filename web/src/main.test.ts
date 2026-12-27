@@ -3,6 +3,8 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { car, replay } from "./testing/replay";
 import type { SessionSummary } from "./api";
 
+vi.setConfig({ testTimeout: 20_000 }); // every test brings up the whole page, some of them many times
+
 const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms),
   $ = (q: string) => document.querySelector<HTMLElement>(q);
 

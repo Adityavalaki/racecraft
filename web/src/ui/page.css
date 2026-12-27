@@ -860,6 +860,9 @@ option {
 .duel.mute .dots {
   display: none;
 }
+.duel.mute strong {
+  font-size: clamp(40px, 7vh, 72px);
+}
 .dots i {
   position: relative;
   width: 208px;

@@ -79,9 +79,9 @@ export function duel() {
       T = garage ? null : tel(d, S.t),
       f = flagged(d),
       lost = fate(d),
-      last = d.tel ? null : d.lt[doneLap(o) - 1];
-    set(e.big, "t", f ? nth(d.fin) : T ? spd(T.v) : garage ? "0" : last ? mss(last).slice(0, -2) : d.tel ? "–" : "");
-    wide(e.big, f ? 90 : last ? 72 : i ? 84 : 112);
+      last = d.tel || garage ? null : d.lt[doneLap(o) - 1];
+    set(e.big, "t", f ? nth(d.fin) : T ? spd(T.v) : last ? mss(last).slice(0, -2) : !d.tel ? "" : garage ? "0" : "–");
+    wide(e.big, f || last ? 90 : i ? 84 : 112);
     e.e.classList.toggle("mute", !d.tel);
     set(
       e.under,

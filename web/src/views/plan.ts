@@ -164,7 +164,9 @@ export const strategy: Screen = {
       Y = (q: number) => h - 34 - (Math.min(q, mx) / mx) * (h - 64),
       pt = c[5].map((q, k) => [X(c[4] + k), Y(q), c[4] + k]).filter(q => q[2] >= l),
       cost = c[5][L - c[4]] ?? 0,
-      rj = rejoin(S.sel, v[1]);
+      rj = rejoin(S.sel, v[1]),
+      from = Math.max(l, c[0][0]), // a car behind the leader could still have stopped a lap ago
+      to = Math.max(from, c[0][1]);
     return (
       `<div class="two" style="position:absolute;inset:0;grid-template-columns:${w > 540 ? "66% 1fr" : "1fr"}"><div>` +
       svg(
@@ -172,8 +174,13 @@ export const strategy: Screen = {
         h,
         (c[3]
           ? tx(W / 2, 24, "No stop needed. This is what one would cost.", "middle")
-          : rc(X(c[0][0]), 6, X(c[0][1]) - X(c[0][0]), h - 40, "var(--i)", 8, 0.1) +
-            tx((X(c[0][0]) + X(c[0][1])) / 2, 24, `Good window, laps ${c[0][0]} to ${c[0][1]}`, "middle")) +
+          : rc(X(from), 6, X(to) - X(from), h - 40, "var(--i)", 8, 0.1) +
+            tx(
+              clamp((X(from) + X(to)) / 2, 90, W - 90),
+              24,
+              `Good window, lap${from < to ? `s ${from} to ${to}` : " " + from}`,
+              "middle",
+            )) +
           `<path d="M${pt.map(q => q[0].toFixed(1) + " " + q[1].toFixed(1)).join("L")}L${pt[pt.length - 1][0]} ${h - 30}L${pt[0][0]} ${h - 30}Z" fill="${BY[S.sel].pc}" fill-opacity=".28"/>` +
           ln(pt, "var(--i)", 4) +
           `<path d="M${X(L)} 34V${h - 30}" stroke="var(--a)" stroke-width="3"/><circle cx="${X(L)}" cy="${Y(cost)}" r="10" fill="var(--a)" stroke="var(--s)" stroke-width="3"/>` +
@@ -184,7 +191,7 @@ export const strategy: Screen = {
       ) +
       `</div>` +
       (w > 540
-        ? `<div style="display:grid;align-content:start;gap:16px;padding-top:6px"><div><span class="d">Stopping on lap ${L}</span><br><span class="big" style="white-space:nowrap${cost < 9.95 ? "" : ";font-stretch:80%"}">${cost < 0.05 ? "0.0" : "+" + cost.toFixed(1)}<span style="font-size:.4em"> s</span></span></div><div style="border-top:1px solid var(--ln);padding-top:14px;font-size:16px;line-height:1.5"><b style="font-size:19px">If ${BY[S.sel].sn} stops now</b><br>back out ${nth(rj.p)}${rj.ah ? `, ${(rj.g - rj.ah.gap).toFixed(1)} s behind ${rj.ah.d.sn}` : ""}${rj.be ? ` and ${(rj.be.gap - rj.g).toFixed(1)} s ahead of ${rj.be.d.sn}` : ""}.</div>${c[3] ? "" : `<div class="row" style="grid-template-columns:auto 1fr;border:0;padding:0">${ty(c[2][0])}<span>${TY[c[2][0]][0]}s fit best next</span></div>`}<p class="d" style="margin:0;font-size:14px">Our model stops about five laps later than real teams do.</p></div>`
+        ? `<div style="display:grid;align-content:start;gap:16px;padding-top:6px"><div><span class="d">Stopping on lap ${L}</span><br><span class="big" style="white-space:nowrap;font-stretch:${clamp(100 - ((cost < 9.95 ? 202 : 258) - (w * 0.34 - 28)) / 1.4, 50, 100) | 0}%">${cost < 0.05 ? "0.0" : "+" + cost.toFixed(1)}<span style="font-size:.4em"> s</span></span></div><div style="border-top:1px solid var(--ln);padding-top:14px;font-size:16px;line-height:1.5"><b style="font-size:19px">If ${BY[S.sel].sn} stops now</b><br>back out ${nth(rj.p)}${rj.ah ? `, ${(rj.g - rj.ah.gap).toFixed(1)} s behind ${rj.ah.d.sn}` : ""}${rj.be ? ` and ${(rj.be.gap - rj.g).toFixed(1)} s ahead of ${rj.be.d.sn}` : ""}.</div>${c[3] ? "" : `<div class="row" style="grid-template-columns:auto 1fr;border:0;padding:0">${ty(c[2][0])}<span>${TY[c[2][0]][0]}s fit best next</span></div>`}<p class="d" style="margin:0;font-size:14px">Our model stops about five laps later than real teams do.</p></div>`
         : "") +
       "</div>"
     );

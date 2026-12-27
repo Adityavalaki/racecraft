@@ -269,7 +269,9 @@ export function slow() {
       : end
         ? clock(TE)
         : R.race
-          ? `of ${N}${R.live ? sign() : `<i class="lg">, ${clock(S.t)}</i>`}`
+          ? R.live
+            ? `<i class="lg">of ${N}</i>${sign()}`
+            : `of ${N}<i class="lg">, ${clock(S.t)}</i>`
           : R.knockout
             ? `<i class="lg">of 3, </i>${R.live ? sign() : clock(S.t)}`
             : R.live

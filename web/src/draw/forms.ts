@@ -75,6 +75,8 @@ export interface Form {
   box?: () => [number, number, number, number, number, number];
   /** the whole picture is there from the start, whatever second it is; gone: what has not happened yet is not there at all */
   full?: 1;
+  /** also has something to say about the laps to come, which a live race does not have yet */
+  ahead?: 1;
   gone?: 1;
   /** how the list is ordered here */
   sort: "now" | "grid" | "odds" | "points" | "teams" | "quali";
@@ -638,6 +640,7 @@ export const F = {
       o[3] = 0.55;
     },
     full: 1,
+    ahead: 1,
     rate: () => 0,
     dot(d, l, o) {
       const w = plan(d),
@@ -1139,7 +1142,7 @@ export function fill(n: Name) {
     o.fill(0);
     o[7] = 1;
     if (f.dotN) f.dotN(k, o);
-    else if (d?.run && l < d.last) f.dot?.(d, l, o);
+    else if (d?.run && l < (f.ahead && R.live && !isOut(d) ? N : d.last)) f.dot?.(d, l, o);
     BP[q] = o[0];
     BP[q + 1] = o[1];
     BP[q + 2] = o[2] + (f.flat ? (f.dotN ? 1 : d ? role(d) : 0) * 2 + 1 : 0); // above every line; yours above the others
