@@ -46,7 +46,7 @@ const STEPS: Record<string, () => string> = {
       )
       .join("")}</div>`,
   look: () =>
-    `<h2>Light or dark?</h2><p>You can switch at any time, with the button at the top or the key T.</p><div class="two2">${card(false, "Light", "For a bright room.")}${card(true, "Dark", "For the evening. Panels stand out from the ground and your driver's line glows.")}</div>`,
+    `<h2>Light or dark?</h2><p>You can switch at any time, with the button at the top or the key T.</p><div class="two2">${card(false, "Light", "For a bright room.")}${card(true, "Dark", "For the evening. Your driver's line glows.")}</div>`,
   data: () =>
     `<h2>How much race data do you want?</h2><p>Racecraft downloads it from free public sources, newest race first. You can use the app while it downloads, and each session appears as it arrives.</p><div class="three">${PLANS.map(([id, title, cost, what]) => `<button class="ch" data-fp="${id}" id="fp-${id}" aria-pressed="${id == plan}"><b>${title}</b><span>${cost}</span><span>${what}</span></button>`).join("")}</div><p>It only downloads while Racecraft is open. Close it whenever you like: it carries on from where it stopped. You can get more later in Settings. Times are estimates and depend on your connection.</p>`,
   wait: () => {
