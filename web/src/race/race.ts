@@ -209,11 +209,17 @@ function lines(a: number, b: number, [s1, s2, s3]: Lost<number>[], cut: Lines): 
 export function build(a: Replay): Race {
   const race = /^(race|sprint)$/i.test(a.session.session_name),
     live = a.session_key == "live",
-    flags = a.messages.filter(m => /^CHEQUERED FLAG/i.test(m[6])).length,
+    flags = a.messages.filter(m => /^CHEQUERED FLAG/i.test(m[6])),
     // a day of winter testing, round 0, has a lunch break and goes on with a green light
     noon = a.session.round == 0 && a.messages.findLast(m => /^(CHEQUERED FLAG|GREEN LIGHT)/i.test(m[6])),
-    done = !live || (flags >= (a.parts.length ? 3 : 1) && !(noon && /^GREEN/i.test(noon[6]))),
     driven = Math.max(1, ...a.drivers.map(d => d.end.findLastIndex(v => v != null) + 1)),
+    // The feed says the flag first and the winner's last lap a second later: until then a lap is missing.
+    // After a minute it is over anyway: a race that was stopped for good never has that lap.
+    flag = flags[flags.length - 1]?.[0] ?? 0,
+    missing =
+      race && a.end < flag + 60 && Math.min(...a.drivers.map(d => d.end[driven - 1] ?? Infinity)) < flag - 10,
+    done =
+      !live || (flags.length >= (a.parts.length ? 3 : 1) && !(noon && /^GREEN/i.test(noon[6])) && !missing),
     laps = done ? driven : Math.max(driven, a.laps), // more can have been planned than was driven
     usual = middle(a.drivers.flatMap(d => d.time.filter(v => v != null))) ?? 90,
     fast = a.drivers.flatMap(d => (d.trace ? [d.trace.t.map((v, _, t) => v / t[t.length - 1])] : [])),

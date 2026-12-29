@@ -152,6 +152,14 @@ describe("who is where", () => {
     expect([E.N, E.TE, E.ended(E.TE)]).toEqual([3, 300, true]);
   });
 
+  it("is over when the winner has come home, not when the flag comes out a second before", () => {
+    const at = (laps: number, end: number) => build(replay([car("AAA", 1, 90, laps), car("BBB", 2, 91, laps)], {
+      session_key: "live", laps: 3, end, messages: [[269, 3, "flag", null, [], "CHEQUERED", "CHEQUERED FLAG"]],
+    })).done;
+    expect([at(2, 269), at(3, 271)]).toEqual([false, true]);
+    expect(at(2, 400)).toBe(true);                                                             // stopped for good after two laps
+  });
+
   it("goes on after the lunch break of a day of winter testing", () => {
     const at = (...said: string[]) => build(replay([car("AAA", null, 90, 3)], {
       session_key: "live", session: { ...replay([car("AAA", 1, 1, 1)]).session, session_name: "Practice 1", round: 0 },
