@@ -17,12 +17,14 @@ import {
   doneLap,
   ended,
   flagged,
+  hidden,
   lap,
   mss,
   nth,
   order,
   plan,
   sec,
+  secret,
   timeAt,
   type Place,
 } from "../race/engine";
@@ -338,8 +340,6 @@ export const fitTime = () => {
   const m = Math.max(R.race ? 8 : 0.8, ...O.filter(o => !o.out && !o.lap).map(o => o.gap ?? 0));
   TIME.k = [1, 2, 3, 5, 10, 20, 30, 45, 60, 80, 100].find(v => v >= m) || 120;
 };
-/** The result must not show yet. */
-export const hidden = () => S.hide && !ended();
 const ENDX = () => GEO.x1 - GEO.w / 2 - Math.max(0, 138 - (GEO.w - GEO.x1)); // "Hülkenberg same" fits beside it
 export const CARW = () => clamp(GEO.w * 0.078, 44, 88);
 export const ROADX = (g: number) => GEO.w / 2 - 14 - Math.min(1.02, g / TIME.k) * (GEO.w - 150);
@@ -821,7 +821,7 @@ export const F = {
     weekends: 1,
     line(d, i, _l, o) {
       const a = ptsOf(d),
-        u = (i / (Math.max(1, Math.min(d.last, LAPS)) * K)) * rounds,
+        u = Math.min(rounds - +secret(), (i / (Math.max(1, Math.min(d.last, LAPS)) * K)) * rounds),
         r = Math.min(rounds - 1, u | 0),
         late = u > V.standings[0] + 0.02;
       o[0] = WX(u);
@@ -839,7 +839,7 @@ export const F = {
     },
     tags() {
       const v = V.standings[0],
-        top = Math.max(1, ...Object.values(byTeam() ? TSUM : SUM).map(a => a[a.length - 1])),
+        top = Math.max(1, ...Object.values(byTeam() ? TSUM : SUM).map(a => a[a.length - 1 - +secret()])),
         step = [5, 10, 25, 50, 100, 200].find(q => top / q < 4) ?? 500;
       return [
         ...Array.from({ length: Math.floor(top / step) }, (_, i): Tag => ({

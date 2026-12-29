@@ -213,6 +213,7 @@ export const trace: Screen = {
       b = R.race ? v[1] : N,
       end = (d: Driver) =>
         Math.min(d.last, S.hide ? (R.race ? Math.min(b, lap() - 1) : d.T.findLastIndex(t => t <= S.t)) : b),
+      far = Math.max(...D.map(end)),
       U = (u: number) => 34 + clamp(u) * (w - 34 - 66),
       X = (l: number, d?: Driver) => U(R.race || !d ? (l - a) / (b - a) : d.T[l] / TE),
       H = h - 24,
@@ -276,7 +277,7 @@ export const trace: Screen = {
               if (q != null) P.push([X(l, d), Y(q)]);
             }
             if (!P.length) return "";
-            if (f || e || (v[3] > 30 && v[2] == 1 && d.last > N - 4)) names.push([P[P.length - 1][1], d.c]);
+            if (f || e || (v[3] > 30 && v[2] == 1 && end(d) > far - 4)) names.push([P[P.length - 1][1], d.c]);
             return (
               ln(P, f ? "var(--i)" : d.pc, f ? 5 : e ? 3.5 : 2, f || e ? 1 : v[3] / 100) +
               (f ? ln(P, d.pc, 2.2) : "") +

@@ -67,6 +67,10 @@ export const find = (a: number[], v: number) => {
 };
 /** The session is over at this second. A live one never is before its last flag, also at the newest second. */
 export const ended = (t = S.t) => t >= TE && R.done;
+/** How this session ends must not show yet. */
+export const hidden = () => S.hide && !ended();
+/** Nor the points it gives: the last round of the season so far is the race on screen. The season does not know a live one yet. */
+export const secret = () => R.race && !R.live && hidden();
 const slot = (d: Driver) => (R.race ? (-d.grid * 8) / R.len : 0); // eight metres a grid slot
 /** How far a car is, in laps. */
 export const prog = (d: Driver, t: number) => {

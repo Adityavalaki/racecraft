@@ -1,10 +1,10 @@
 /* Which screen is on, and what belongs to each: its picture, where the panel stands, which of its choices lie on the picture, and one
    line that says what you are looking at. */
-import { form as shape, hidden, type Name } from "../draw/forms";
+import { form as shape, type Name } from "../draw/forms";
 import * as world from "../draw/world";
 import { lacks, type Part } from "../race/ask";
-import { BY, R, S, V, eachPlace } from "../race/engine";
-import { ALL, GROUPS } from "../views";
+import { BY, LEAD, R, S, V, eachPlace, hidden, secret } from "../race/engine";
+import { ALL, GROUPS, SCR } from "../views";
 import { app } from "./dom";
 
 export type Mode = "model" | "both" | "figures" | "four";
@@ -201,12 +201,37 @@ export const form = (): Name => {
   if (P.shelf) return "shelf";
   if (bare() && !P.first) return "track";
   if (!R || P.first || P.four || app.dataset.mode == "figures" || (of && lacks(of))) return "blank";
-  if (S.cur == "quali" && R.knockout && hidden()) return "blank"; // it is about this very session
+  // the pictures of the review and of the teammates leave out by themselves what is still to come
+  if (S.cur == "review" ? hidden() && S.t < LEAD[1] : S.cur != "mates" && early(S.cur)) return "blank";
   return typeof f == "function" ? f() : f;
 };
 /** the bar at the bottom counts weekends here; or it is only a scale */
 export const weekends = () => !!shape(form()).weekends;
 export const noLaps = () => form() == "crews";
 export const rounds = () => Math.max(1, R.rounds.length);
-/** The last round of the season so far is the race on screen, and nobody may see yet how it ends. */
-export const secret = () => R.race && !R.live && hidden(); // the season's numbers do not have a live one yet
+/** With hidden results: why a screen has to wait. "" when there is nothing on it that has not happened yet. */
+export const early = (k: string): string => {
+  if (!S.hide || !R) return "";
+  const undriven = (c: string) => {
+    const { tel, T } = BY[c];
+    return tel && S.t < T[tel.lap];
+  };
+  switch (k) {
+    case "starts":
+      return R.race && !V.starts[0] && S.t < LEAD[1] ? "The places after lap 1 stay hidden until then" : "";
+    case "pedals":
+      return undriven(S.sel) || undriven(S.riv) ? "These laps stay hidden until they are driven" : "";
+    case "prediction": // before the race it is made from the grid, which a practice or a qualifying does not know yet
+      return R.race || R.live || (R.knockout && !hidden()) ? "" : "The chances stay hidden: they give the grid away";
+    case "quali": // it is about this very session
+      return R.knockout && !R.live && hidden() ? FLAG : "";
+    default:
+      return secret() &&
+        SCR[k].res &&
+        !(k == "standings" && V.standings[0] < rounds()) &&
+        !(k == "mates" && !V.mates[1])
+        ? FLAG
+        : "";
+  }
+};
+const FLAG = "Results stay hidden until the flag";

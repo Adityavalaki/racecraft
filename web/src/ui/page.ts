@@ -2,7 +2,7 @@
    for the next frame only while something moves. */
 import * as FO from "../draw/forms";
 import * as world from "../draw/world";
-import { BY, D, N, O, R, S, TE, V, clamp, clock, doneLap, ended, lap, part, rank } from "../race/engine";
+import { BY, D, N, O, R, S, TE, V, clamp, clock, doneLap, ended, hidden, lap, part, rank, secret } from "../race/engine";
 import * as real from "../race/real";
 import { GROUPS, SCR } from "../views";
 import { $, $$, dress } from "../views/parts";
@@ -11,11 +11,11 @@ import { app, line, nav, now, set, stage, toast, tower } from "./dom";
 import { refit, sentence, spoken } from "./head";
 import { sky } from "./keys";
 import { LIST, caption, order_, rows } from "./list";
-import { choose, controls, figure, figureLive, forgetScale, mapLive, panels, scale, shut } from "./panel";
+import { choose, controls, figure, figureLive, forgetScale, mapLive, panels, scale } from "./panel";
 import { LOOK, paintOf } from "./look";
-import { keep } from "./store";
+import { keep, kept } from "./store";
 import { duel, free, live, point, tags, tagsOff } from "./stage";
-import { LAY, P, VIEW, fk, form, mode, rounds, secret, weekends } from "./view";
+import { LAY, P, SOLO, VIEW, early, fk, form, mode, rounds, weekends } from "./view";
 import { tell } from "./windows";
 
 /* ---------- the bar: the names stretch or squeeze to fill exactly the room there is */
@@ -172,9 +172,10 @@ export const veil = () => {
 export function hide() {
   S.hide = !S.hide;
   $("#bh")!.setAttribute("aria-pressed", String(S.hide));
+  if (!SOLO) keep({ set: { ...kept().set, hide: S.hide } }); // at once: whoever hides results must not find them open next time
   if (!R) return;
   veil();
-  world.L.hide = +FO.hidden();
+  world.L.hide = +hidden();
   world.dirty();
   bar();
   sg = "";
@@ -199,7 +200,7 @@ const sig = () => {
     FO.GEO.w | 0,
     FO.GEO.h | 0,
     world.pal().n,
-    FO.hidden(),
+    hidden(),
     ...(/tyres|stops|cases|road|crews|braid/.test(f) ? [LIST.map(d => d.c).join("")] : []),
     ...(f == "stops"
       ? [lap()]
@@ -253,7 +254,7 @@ export function slow() {
   const l = lap(),
     end = ended(),
     k = P.four ? "replay" : S.cur;
-  sentence(spoken() || (shut(k) ? "Results stay hidden until the flag" : SCR[k].say(V[k])));
+  sentence(spoken() || early(k) || SCR[k].say(V[k]));
   const w = weekends(),
     v = V.standings[0];
   set(
@@ -291,7 +292,7 @@ export function slow() {
   order_();
   rows();
   caption();
-  world.L.hide = +FO.hidden();
+  world.L.hide = +hidden();
   if (S.cur == "replay" && app.dataset.mode == "model") duel();
   if (S.cur == "replay" && world.ok) scale();
   free();
@@ -335,7 +336,7 @@ let raf = 0,
   last = 0,
   acc = 0,
   drawn = 0,
-  lapWas = -1,
+  lapWas = "",
   busy = true,
   skip = 0;
 const again = () => {
@@ -372,7 +373,7 @@ function loop(n: number) {
     drawn += acc;
     acc = 0;
     slow();
-    const l = lap();
+    const l = lap() + early(fk()); // a cover comes off in the middle of a lap too
     if (((four || SCR[fk()].fast) && drawn >= 0.3) || l != lapWas) {
       drawn = 0;
       lapWas = l;

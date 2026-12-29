@@ -1,16 +1,15 @@
 /* The panel beside the picture, the four panels, and a screen's own choices: as words, a menu or a slider, in the panel or on the
    picture. */
-import * as FO from "../draw/forms";
 import { mix } from "../draw/paint";
 import * as track from "../draw/track";
 import * as world from "../draw/world";
-import { BY, D, O, R, S, V, calm, clamp, plural, spd, tel, unit } from "../race/engine";
+import { BY, D, O, R, S, V, calm, clamp, plural, secret, spd, tel, unit } from "../race/engine";
 import { GROUPS, SCR } from "../views";
 import { $, $$, HTOP, VMAX, VMIN, drawMap, pair } from "../views/parts";
 import { app, set, sheet } from "./dom";
 import { firstTwo } from "./head";
 import { followed, place, show, slow } from "./page";
-import { P, VIEW, bare, fk, rounds, secret, without } from "./view";
+import { P, VIEW, bare, early, fk, rounds, without } from "./view";
 
 /* ---------- choices */
 const ctl = (k: string, only?: number[]) =>
@@ -154,13 +153,8 @@ $("#cam")!.addEventListener("click", e => {
 });
 
 /* ---------- figures */
-/** It tells how the race, or this qualifying, ends, and that is not to be seen yet. */
-export const shut = (k: string) =>
-  secret()
-    ? !!SCR[k].res && !(k == "standings" && V.standings[0] < rounds()) && !(k == "mates" && !V.mates[1])
-    : FO.hidden() && R.knockout && k == "quali";
-const COVER =
-  '<div class="cov"><p>Results stay hidden until the flag</p><button class="btn" data-show>Show them</button></div>';
+const cover = (why: string) =>
+  why && `<div class="cov"><p>${why}</p><button class="btn" data-show>Show them</button></div>`;
 /* next to its picture the review needs only its numbers */
 const short = () => {
   const r = R.review.find(q => q[0] == S.sel),
@@ -179,7 +173,7 @@ function paintFig(f: HTMLElement, k: string) {
     drawMap($<HTMLCanvasElement>("canvas", f)!, S.t, V.replay[0]);
     return;
   }
-  f.innerHTML = shut(k) ? COVER : (k == "review" && app.dataset.mode == "both" && short()) || s.r(w, h, V[k]);
+  f.innerHTML = cover(early(k)) || (k == "review" && app.dataset.mode == "both" && short()) || s.r(w, h, V[k]);
   s.live?.(S.t, V[k]);
 }
 let seen = ""; // the order in the timing table, to see when it changes
@@ -191,7 +185,7 @@ export function figure(enter = false) {
     for (const p of $$(".pn")) {
       const k = P4[+p.dataset.i!];
       paintFig($(".fig", p)!, k);
-      $("p", p)!.innerHTML = SCR[k].say(V[k]);
+      $("p", p)!.innerHTML = early(k) ? "" : SCR[k].say(V[k]);
     }
     return;
   }

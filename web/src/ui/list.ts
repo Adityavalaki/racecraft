@@ -16,6 +16,7 @@ import {
   doneLap,
   ended,
   gapT,
+  hidden,
   mss,
   nth,
   plural,
@@ -26,7 +27,7 @@ import type { Driver } from "../race/race";
 import { $, $$, TG, behind, chip } from "../views/parts";
 import { app, set, tower } from "./dom";
 import { wake } from "./page";
-import { P, VIEW, bare, drv, first, form } from "./view";
+import { P, VIEW, bare, drv, early, first, form } from "./view";
 
 let TB: Record<string, { b: HTMLButtonElement; i?: number }> = {};
 /** The drivers in the order of the list. */
@@ -105,7 +106,7 @@ function cell(d: Driver, i: number) {
     v = q?.[3] ? mss(q[3]).slice(0, -1) : "";
     n = q?.[2] ?? "";
   } else if (R.race && FO.form(f).sort == "grid") {
-    const dark = f == "loom" && FO.hidden(),
+    const dark = f == "loom" && hidden(),
       u = f == "start" || dark ? 1 : f == "loom" ? N : k,
       to = f == "loom" && !dark ? d.fin : FO.PL[d.i][u] + 1;
     n = d.run ? d.grid : "";
@@ -189,7 +190,7 @@ export function caption() {
   say(
     P.four
       ? `${$$(".pn").length == 2 ? "Two" : "Four"} screens at once. Pick any view for each.`
-      : app.dataset.mode == "figures"
+      : app.dataset.mode == "figures" || (early(S.cur) && form() == "blank")
         ? ""
         : VIEW[bare() ? "replay" : S.cur].say(),
   );

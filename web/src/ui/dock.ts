@@ -23,6 +23,7 @@ import {
   noTime,
   nth,
   order,
+  secret,
 } from "../race/engine";
 import type { Driver } from "../race/race";
 import { $, TY, nm } from "../views/parts";
@@ -30,7 +31,7 @@ import { line, set } from "./dom";
 import { event, spoken } from "./head";
 import { controls, figure } from "./panel";
 import { slow, wake } from "./page";
-import { P, form, noLaps, rounds, secret, weekends } from "./view";
+import { P, form, noLaps, rounds, weekends } from "./view";
 import { tell } from "./windows";
 
 /* ---------- where things stand on the bar: exactly under the picture. Laps, which a race has in common, or else the clock */
@@ -315,8 +316,10 @@ export const seek = (t: number, say = "") => {
   wake();
   tell();
 };
+/** the weekends whose points may be seen */
+const open = () => Math.max(1, rounds() - +secret());
 export const round = (v: number) => {
-  V.standings[0] = clamp(Math.round(v), 1, Math.max(1, rounds() - +secret()));
+  V.standings[0] = clamp(Math.round(v), 1, open());
   controls();
   slow();
   figure();
@@ -324,7 +327,7 @@ export const round = (v: number) => {
 };
 /** To the next thing that happens, or the last one. */
 export const jump = (n: number) => {
-  if (weekends()) return round((V.standings[0] % rounds()) + 1);
+  if (weekends()) return round((V.standings[0] % open()) + 1);
   const a = n > 0 ? MOM.find(m => m.t > S.t + 1.5) : MOM.findLast(m => m.t < S.t - 3);
   if (a) seek(a.t + 0.4, a.s);
 };
@@ -335,7 +338,7 @@ export const seasonOn = () => season && weekends();
 export const runSeason = (dt: number) => {
   if (!seasonOn() || (since += dt) <= 0.55) return;
   since = 0;
-  if (V.standings[0] < rounds() - +secret()) round(V.standings[0] + 1);
+  if (V.standings[0] < open()) round(V.standings[0] + 1);
   else {
     season = false;
     icon();
@@ -344,7 +347,7 @@ export const runSeason = (dt: number) => {
 export const play = (v?: boolean) => {
   if (weekends() && v == null) {
     season = !season;
-    if (season && V.standings[0] >= rounds()) round(1);
+    if (season && V.standings[0] >= open()) round(1);
   } else {
     season = false;
     S.on = v ?? !S.on;
@@ -386,7 +389,7 @@ seekBar.oninput = () => (weekends() ? round(+seekBar.value) : seek(+seekBar.valu
 const hint = $("#tip")!;
 const saysAt = (t: number) => {
   if (weekends()) {
-    const v = clamp(Math.round(t), 1, rounds()),
+    const v = clamp(Math.round(t), 1, open()),
       a = Object.entries(FO.SUM).sort((x, y) => y[1][v] - x[1][v])[0];
     return `Race ${v}, ${R.rounds[v - 1]}. ${BY[a[0]]?.sn || a[0]} leads with ${a[1][v]} points`;
   }

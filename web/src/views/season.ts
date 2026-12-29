@@ -1,5 +1,5 @@
 /* The screens about the season: the championship, the pit crews, teammates, the starts, and what was left in qualifying. */
-import { BY, D, R, S, clamp, cum, fate, mss, nth, plural, share_ } from "../race/engine";
+import { BY, D, R, S, clamp, cum, fate, mss, nth, plural, secret, share_ } from "../race/engine";
 import { champ, dl, drvDial, ln, nm, note, pcOf, pick, rc, spread, svg, teamN, tx, who, type Screen } from "./parts";
 
 const rounds = () => R.rounds.length || 1;
@@ -85,9 +85,9 @@ export const standings: Screen = {
       W = w > 540 ? w * 0.46 : w,
       rh = h / t.length,
       gw = w - W - 34,
-      n = R.rounds.length,
+      n = R.rounds.length - +secret(),
       X = (r: number) => 30 + ((r - 1) / (n - 1 || 1)) * (gw - (v[1] ? 112 : 84)),
-      all = a.map(q => q.b.map((_, i) => cum(q.b, i + 1))),
+      all = a.map(q => q.b.slice(0, n).map((_, i) => cum(q.b, i + 1))),
       top = all[0].map((_, i) => Math.max(...all.map(q => q[i]))),
       hi = v[2]
         ? Math.max(1, ...all.slice(0, 6).map(q => Math.max(...q.map((p, i) => top[i] - p))))
