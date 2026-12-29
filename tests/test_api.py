@@ -98,6 +98,15 @@ def test_sessions_are_listed(client):
     assert body[0]["event_name"] == "Bahrain Grand Prix"
 
 
+def test_the_last_session_of_a_weekend_stands_first(client, tmp_path):
+    # By the clock, not by name: a live session asks the season's questions about the first one of its season.
+    race = db.connect().sql("select * exclude (year, round, session) from sessions").df()
+    for code, date in (("FP1", "2024-02-29 11:30"), ("Q", "2024-03-01 16:00")):
+        other = race.assign(session_key=f"2024_01_{code}", session_name=code, date_utc=pd.Timestamp(date, tz="UTC"))
+        lake.write_session({"sessions": other}, 2024, 1, code, lake=tmp_path)
+    assert [s["session"] for s in client.get("/api/sessions").json()] == ["R", "Q", "FP1"]
+
+
 def test_session_info_carries_drivers_and_track_outline(client):
     body = client.get(f"/api/sessions/{KEY}").json()
     assert body["total_laps"] == 3

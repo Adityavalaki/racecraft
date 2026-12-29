@@ -77,7 +77,7 @@ def list_sessions(year: int | None = None, session: str | None = None,
             select session_key, year, round, session, event_name, location, country,
                    session_name, date_utc, total_laps
             from sessions where {' and '.join(where)}
-            order by year desc, round desc, session limit {int(limit)}""").df()
+            order by year desc, round desc, date_utc desc limit {int(limit)}""").df()
         rows["date_utc"] = rows["date_utc"].astype(str)
         out = rows.to_dict("records")
     else:
