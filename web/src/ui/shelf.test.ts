@@ -3,7 +3,9 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { show } from "../testing/page";
 import { car } from "../testing/replay";
 import { api, type Calendar } from "../api";
+import { GEO } from "../draw/forms";
 import { $, $$ } from "../views/parts";
+import { place } from "./page";
 import { lists } from "./session";
 import { openShelf, pick } from "./shelf";
 
@@ -49,6 +51,17 @@ test("the shelf waits for a calendar that takes its time, and asks again for one
   expect(ask).toHaveBeenCalledTimes(3);
   expect($$("#rl button")).toHaveLength(22);
   expect(words()).toBe("");
+});
+
+test("an answer that comes while the shelf is open leaves the circuit beside the list", async () => {
+  await show([car("AAA", 1, 100, 3)]);
+  vi.spyOn($("#stage")!, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, width: 900, height: 500 } as DOMRect);
+  await openShelf();
+  const room = { ...GEO };
+  place(); // as every answer does
+  expect(GEO).toEqual(room);
+  shelf.close();
+  await vi.waitFor(() => expect(GEO.w).toBe(900));
 });
 
 test("the arrows go from race to race, and one step back stand the sessions of the race they stopped at", async () => {

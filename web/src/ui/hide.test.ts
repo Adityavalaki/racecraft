@@ -103,8 +103,11 @@ test("the championship ends before the race on screen, in the figure, on the bar
   expect(lines()).toEqual([2, 2]);
   round(2);
   expect(V.standings[0]).toBe(2);
+  go("standings");
+  const slider = () => +document.querySelector<HTMLInputElement>('[data-ck="standings"][type="range"]')!.value;
+  expect(slider()).toBe(2);
   hide();
-  expect(V.standings[0]).toBe(1);
+  expect([V.standings[0], slider()]).toEqual([1, 1]);
   points(["Now"]); // the first race of a season: there is nothing before it
   expect([picture("standings"), early("standings")]).toEqual(["blank", "Results stay hidden until the flag"]);
 });

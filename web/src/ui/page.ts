@@ -48,6 +48,7 @@ export function fitNav() {
 
 /* ---------- where everything stands. The picture, the list and the bar of laps share one grid, in pixels */
 export function place(jump = false) {
+  if (P.shelf) return; // the race shelf has the picture beside its list, and calls this when it closes
   const v = VIEW[S.cur],
     m = mode(),
     w = innerWidth,
@@ -175,6 +176,7 @@ export function hide() {
   if (!SOLO) keep({ set: { ...kept().set, hide: S.hide } }); // at once: whoever hides results must not find them open next time
   if (!R) return;
   veil();
+  controls(); // the slider of the weekends has moved with it
   world.L.hide = +hidden();
   world.dirty();
   bar();

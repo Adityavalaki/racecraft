@@ -531,7 +531,7 @@ export const driver: Screen = {
         `<circle cx="${w - e.sn.length * 7.6 - 14}" cy="8.5" r="4.5" fill="none" stroke="${e.pc}" stroke-width="2"/>` +
         tx(w, 13, e.sn, "end");
     } else if (W) s += tx(lw + 22, 13, me().out ? "No timed laps" : "Lap times start after lap 1");
-    if (h - top > 110 && !T) s += tx(0, top + 18, "No telemetry from this car");
+    if (h - top > 110 && !T) s += tx(0, top + 18, d.tel ? "No telemetry for this lap" : "No telemetry from this car");
     else if (h - top > 110) {
       s += tx(0, top + 18, "Speed round this lap");
       for (const v of S.mph ? [60, 120, 180] : [100, 200, 300]) {

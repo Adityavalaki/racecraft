@@ -1061,11 +1061,12 @@ export const F = {
       ringLut = Array.from({ length: 1025 }, (_, i) => ringAt(i / 1024));
     },
     line(d, i, _l, o) {
-      const p = ringLut[Math.round((i / (Math.min(d.last, LAPS) * K)) * 1024)],
+      const n = Math.min(d.last, LAPS) * K,
+        p = ringLut[Math.round((i / n) * 1024)],
         f = (d.i - (D.length - 1) / 2) * 0.9;
       o[0] = p[0] + p[2] * f;
       o[1] = p[1] + p[3] * f;
-      o[3] = 0.5;
+      o[3] = n < 512 ? 0 : 0.5; // the line of a car that stopped early has too few points and would cut the corners
       put(o, mix3(PAL.k, PAL.g, 0.72));
     },
     dotN(n, o) {
