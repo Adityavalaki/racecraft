@@ -117,6 +117,11 @@ class SessionData:
             select driver_number, abbreviation, full_name, team_name, team_color,
                    grid_position, position, classified_position, status
             from results where session_key = '{session_key}' order by driver_number""").df()
+        if self.session_name in timing.RACE_SESSIONS and self.drivers["grid_position"].isna().all():
+            # No source had it (Singapore's sprint of 2026): its qualifying is the grid apart from penalties.
+            before = f"{session_key.rsplit('_', 1)[0]}_{'Q' if self.session_name == 'Race' else 'SQ'}"
+            order = con.sql(f"select driver_number, position from results where session_key = '{before}'").df()
+            self.drivers["grid_position"] = self.drivers["driver_number"].map(order.set_index("driver_number")["position"])
         self.track_status = con.sql(
             f"select t, status, message from track_status where session_key = '{session_key}' order by t").df()
         self.race_control = con.sql(f"""

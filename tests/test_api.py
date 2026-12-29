@@ -432,6 +432,14 @@ def test_a_session_without_names_takes_them_from_the_nearest_one_that_has_them(c
         [(r["full_name"], r["team_name"], r["team_color"]) for r in data.drivers.to_dict("records")]
 
 
+def test_a_race_that_came_without_a_grid_starts_in_the_order_of_its_qualifying(client, tmp_path):
+    cars = db.connect().sql("select * exclude (year, round, session) from results").df().assign(grid_position=None)
+    lake.write_session({"results": cars}, 2024, 1, "R", lake=tmp_path)
+    assert session_store.SessionData(KEY).drivers["grid_position"].isna().all()               # nor is there a qualifying
+    lake.write_session({"results": cars.assign(session_key="2024_01_Q", position=[2, 1])}, 2024, 1, "Q", lake=tmp_path)
+    assert [d["grid"] for d in replay_view.of(session_store.SessionData(KEY))["drivers"]] == [2, 1]
+
+
 def test_a_corner_counts_from_the_timing_line_unless_its_own_reference_lap_was_broken(client):
     data = session_store.load(KEY)
     share = data._nearest_outline_index(np.array([[0.0, 1000.0]]))[0] / (len(data.outline) - 1)
