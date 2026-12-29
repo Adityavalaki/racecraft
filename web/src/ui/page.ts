@@ -332,6 +332,14 @@ document.addEventListener("contextmenu", e => {
 });
 
 /* ---------- time */
+/** So many seconds go by, if the replay is running. */
+export const run = (s: number) => {
+  if (!S.on || P.scrub || P.shelf || weekends()) return;
+  const t0 = S.t;
+  S.t = Math.min(until(), S.t + s * S.rate);
+  if (S.rate <= 10 && !document.hidden) runEvents(t0);
+  if (S.t >= until() && !R.live) play(false);
+};
 let raf = 0,
   last = 0,
   acc = 0,
@@ -360,12 +368,7 @@ function loop(n: number) {
     if (world.frame(raw, n)) again(); // only the ground and its colours yet
     return;
   }
-  const t0 = S.t;
-  if (S.on && !P.scrub && !P.shelf && !weekends()) {
-    S.t = Math.min(until(), S.t + dt * S.rate);
-    if (S.rate <= 10) runEvents(t0);
-    if (S.t >= until() && !R.live) play(false);
-  }
+  run(dt);
   runSeason(dt);
   acc += dt;
   const four = app.dataset.mode == "four";

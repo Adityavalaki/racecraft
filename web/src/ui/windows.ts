@@ -3,11 +3,11 @@
 import { BY, R, S, V } from "../race/engine";
 import { $ } from "../views/parts";
 import { seek, setRate } from "./dock";
-import { toast } from "./dom";
+import { now, toast } from "./dom";
 import { PRESS } from "./keys";
 import { choose, figure } from "./panel";
 import { LOOK, setLook } from "./look";
-import { followed, hide, slow, wake } from "./page";
+import { followed, hide, run, slow, wake } from "./page";
 import { open as openSession } from "./session";
 import { SOLO } from "./view";
 
@@ -79,7 +79,7 @@ async function obey(m: State) {
     opening = true;
     await openSession(m.id).catch(() => {});
     opening = false;
-    if (latest.id == R?.id) void obey(latest); // it has gone on meanwhile
+    if (latest != m || latest.id == R?.id) void obey(latest); // it has gone on meanwhile, or to yet another session
     return;
   }
   taking = true;
@@ -110,8 +110,15 @@ const leave = (gone: boolean) => {
   if (gone) S.on = false;
   toast(gone ? "The main window is closed. This one waits for it" : "", gone);
 };
+let gone = 0; // since when the main window is out of sight
+/** Nothing is drawn there then, and its clock stands still. With other windows open it goes on, by the time that has gone by. */
+const catchUp = () => {
+  if (gone && others && R) run((now() - gone) / 1000);
+  gone = document.hidden ? now() : 0;
+};
 if (air)
   air.onmessage = ({ data: m }: MessageEvent<Word>) => {
+    if (!SOLO) catchUp();
     if (SOLO) {
       if (m?.kind == "call") hello();
       if (m?.kind == "gone") leave(true);
@@ -135,7 +142,14 @@ export const hello = () => post({ kind: "hello" });
 if (!SOLO) {
   post({ kind: "call" });
   addEventListener("pagehide", () => post({ kind: "gone" }));
+  document.addEventListener("visibilitychange", () => {
+    catchUp();
+    if (!document.hidden) return;
+    others = false; // one may have been closed: those that are still there say so
+    post({ kind: "call" });
+  });
   setInterval(() => {
+    catchUp();
     if (!others || !R) return;
     const s = JSON.stringify(state());
     if (s == said) return;

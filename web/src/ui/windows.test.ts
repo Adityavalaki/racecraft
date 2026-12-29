@@ -134,6 +134,45 @@ test("a second window goes along to another session", async () => {
   expect(E.S.t).toBe(77);
 });
 
+test("a second window goes to the session the main one went on to while it was opening another", async () => {
+  const { E, api } = await page("?feature=trace");
+  let ready = () => {};
+  vi.mocked(api.replay).mockImplementation(async id => {
+    if (id == "2026_18_R") await new Promise<void>(done => (ready = done));
+    return replay(cars(), { session_key: id });
+  });
+  await say({ ...STATE, id: "2026_18_R", on: false });
+  await say({ ...STATE, id: "2026_19_R", t: 77, on: false });
+  ready();
+  await pass(50);
+  expect([E.R.id, E.S.t]).toEqual(["2026_19_R", 77]);
+});
+
+test("out of sight the main window keeps the clock for the others, as long as one is there", async () => {
+  const { E, dock } = await page(),
+    sight = (hidden: boolean) => {
+      vi.spyOn(document, "hidden", "get").mockReturnValue(hidden);
+      document.dispatchEvent(new Event("visibilitychange"));
+      return pass();
+    },
+    /** how far the replay gets in ten seconds out of sight */
+    away = async () => {
+      await sight(true);
+      const t = E.S.t;
+      await pass(10_000);
+      await sight(false);
+      return Math.round(E.S.t - t);
+    };
+  dock.setRate(2);
+  dock.play(true);
+  expect(await away()).toBe(0); // nobody is watching
+  other.onmessage = e => e.data.kind == "call" && other.postMessage({ kind: "hello" });
+  await say({ kind: "hello" });
+  expect(await away()).toBe(20);
+  other.onmessage = null; // it is closed
+  expect(await away()).toBe(0);
+});
+
 test("a second window asks the main one and never moves the replay by itself for long", async () => {
   const { dock, E } = await page("?feature=trace");
   dock.seek(10);
