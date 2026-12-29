@@ -33,10 +33,14 @@ async function sure<T>(f: () => Promise<T>): Promise<T> {
     }
 }
 
-/** The server has this session but cannot show it, a live one that is not ready or a broken one: then the next one is opened. */
-const refused = (e: Error) => {
-  if (e instanceof HttpError && e.status < 500) return false;
-  throw e;
+/** The server has this session but cannot show it, a live one that is not ready or a broken one: then the next one is opened.
+    A fault of the server's own (500 and up) may pass, so that one is asked for twice. */
+const refused = () => {
+  let faults = 0;
+  return (e: Error) => {
+    if (e instanceof HttpError && (e.status < 500 || faults++)) return false;
+    throw e;
+  };
 };
 
 async function start() {
@@ -71,7 +75,11 @@ async function start() {
   P.first = !SOLO && !kept().first; // the first start comes next, and there is only the ground behind it
   const wanted = new URLSearchParams(location.search).get("session") ?? "",
     all = SOLO && /^[A-Za-z0-9_]{1,40}$/.test(wanted) ? [wanted, ...best()] : best();
-  for (const id of all) if (await sure(() => open(id).catch(refused))) break;
+  for (const id of all.slice(0, 9)) {
+    // when the server can read none of them, the app opens without a session
+    const no = refused();
+    if (await sure(() => open(id).catch(no))) break;
+  }
   app.inert = false;
   if (!P.first) app.classList.remove("away");
   lamp(3); // the session

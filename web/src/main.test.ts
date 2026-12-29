@@ -52,6 +52,14 @@ test("the newest race comes up with your driver and your last screen; one the se
   expect(E.S.on).toBe(true); // it plays
 });
 
+test("a session the server cannot read is asked for twice, and then the next one comes up", async () => {
+  const { E, asked } = await start(["2026_23_R", "2026_22_R"], "", id => id == "2026_23_R" && ["It broke", 500]);
+  expect([E.R, $("#lights p")!.textContent]).toEqual([undefined, "It broke"]);
+  await pass(2000);
+  expect(asked).toEqual(["2026_23_R", "2026_23_R", "2026_22_R"]);
+  expect(E.R.id).toBe("2026_22_R");
+});
+
 test("it comes up on every screen that was open the last time", async () => {
   const { ALL } = await import("./views");
   for (const cur of ALL) {
