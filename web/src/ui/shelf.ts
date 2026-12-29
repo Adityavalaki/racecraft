@@ -3,15 +3,18 @@ import type { CalendarWeekend } from "../api";
 import * as FO from "../draw/forms";
 import * as world from "../draw/world";
 import { R } from "../race/engine";
-import { $ } from "../views/parts";
-import { app } from "./dom";
+import { $, $$ } from "../views/parts";
+import { app, toast } from "./dom";
 import { colour, place, show, wake } from "./page";
-import { CAL, SESSIONS, cancel, lists, open as openSession } from "./session";
+import { CAL, SESSIONS, calendar, cancel, lists, open as openSession } from "./session";
 import { openSet } from "./settings";
 import { P } from "./view";
 
 const el = $<HTMLDialogElement>("#shelf")!,
-  say = (t: string) => ($("#rn")!.innerHTML = t);
+  say = (t: string) => {
+    if (P.shelf) $("#rn")!.innerHTML = t;
+    else toast(t); // a session can be picked without the shelf, when one goes live
+  };
 let year = 0,
   round = 0;
 /** What a session of a weekend is called. */
@@ -47,6 +50,8 @@ function peek(r: number) {
   const w = weekend(r);
   if (!w) return;
   round = r;
+  // the Tab key stops at this race only: so the sessions one step before it are the ones of this race
+  for (const b of $$("#rl button")) b.tabIndex = +b.dataset.r! == r ? 0 : -1;
   const pts = CAL.outlines[w.circuit];
   if (pts && shown != year + w.circuit) {
     shown = year + w.circuit;
@@ -103,7 +108,12 @@ export async function openShelf(at?: { year: number; round: number }) {
   shown = "";
   if (!CAL.seasons.length) {
     say("Reading the calendar.");
-    await lists().catch(() => {});
+    await calendar;
+    if (!CAL.seasons.length)
+      await lists().then(
+        () => calendar,
+        () => {},
+      );
     if (!P.shelf) return;
   }
   const first = CAL.seasons[0];
@@ -111,6 +121,7 @@ export async function openShelf(at?: { year: number; round: number }) {
   if (!weekends().length) year = first?.year ?? 0;
   draw();
   peek(at?.round ?? R?.round ?? first?.weekends.at(-1)?.round ?? 1);
+  if (!first) say("The calendar did not come. Close this and open it again.");
   show();
   ($(`[data-r="${round}"]`, el) ?? $(".x", el))!.focus({ preventScroll: true });
 }
@@ -130,6 +141,17 @@ for (const t of ["pointerover", "focusin"])
     under = b;
     peek(+b.dataset.r!);
   });
+/* the arrows go from race to race, in two columns of twelve */
+$("#rl")!.onkeydown = e => {
+  const all = $$("#rl button"),
+    i = all.indexOf(e.target as HTMLElement),
+    to = { ArrowUp: i - 1, ArrowDown: i + 1, ArrowLeft: i - 12, ArrowRight: i + 12, Home: 0, End: all.length - 1 }[
+      e.code
+    ];
+  if (to == null) return;
+  e.preventDefault();
+  all[to]?.focus();
+};
 el.onclick = e => {
   const q = (s: string) => (e.target as Element).closest<HTMLElement>(s);
   let b: HTMLElement | null;

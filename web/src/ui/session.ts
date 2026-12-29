@@ -37,9 +37,12 @@ export let SESSIONS: SessionSummary[] = [];
 /** Every weekend that was raced, on this computer or not. It takes the server some seconds the first time. */
 export let CAL: Calendar = { seasons: [], outlines: {} };
 
+/** Done when the calendar that was asked for last is here, or cannot be had. Nobody else waits for it. */
+export let calendar: Promise<void> = Promise.resolve();
+
 /** Reads the lists again. */
 export async function lists() {
-  void api.calendar().then(
+  calendar = api.calendar().then(
     c => {
       CAL = c;
       settings.renew();
