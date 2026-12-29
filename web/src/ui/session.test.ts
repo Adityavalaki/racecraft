@@ -237,3 +237,27 @@ test("new sessions are said once, and the lists are read again only then", async
   expect(await after(sync("done", [race], { started_at: "b", finished_at: "c", topped_up: 2 }))).toEqual(["", 1]);
   expect(await after(sync("done", [race], { started_at: "b", finished_at: "c", topped_up: 2 }))).toEqual(["", 0]);
 });
+
+test("the race on screen gets the result that arrives later, and goes on from where it is", async () => {
+  const status = vi.spyOn(api, "syncStatus"),
+    read = vi.spyOn(api, "replay").mockImplementation(async id => replay(cars(3), { session_key: id })),
+    after = async (finished_at: string, topped_up: number) => {
+      const old = R;
+      status.mockResolvedValue(sync("done", [], { started_at: "d", finished_at, topped_up }));
+      look(0);
+      await pass(10);
+      return R != old;
+    };
+  await open("2026_02_R");
+  seek(20);
+  expect(await after("e", 0)).toBe(false);
+  expect(await after("f", 1)).toBe(true);
+  expect([R.id, S.t]).toEqual(["2026_02_R", 20]);
+  let late = (_: ReturnType<typeof replay>) => {};
+  read.mockImplementationOnce(() => new Promise(done => (late = done)));
+  await after("g", 1);
+  await open("2026_03_R");
+  late(replay(cars(3), { session_key: "2026_02_R" }));
+  await pass(10);
+  expect(R.id).toBe("2026_03_R"); // somebody opened another one meanwhile
+});

@@ -27,7 +27,7 @@ from scipy.spatial import cKDTree
 from racecraft import config
 from racecraft.api import penalties as penalties_model
 from racecraft.api import timing
-from racecraft.store.db import check_key, connect, partition
+from racecraft.store.db import check_key, connect, partition, written
 
 log = logging.getLogger(__name__)
 
@@ -660,15 +660,18 @@ def _drivers_from(tables: dict[str, pd.DataFrame]) -> pd.DataFrame:
 
 # Keyed by lake as well as session: the same key names different data in a
 # different lake, and handing back the wrong one would be silent and wrong.
-_cache: OrderedDict[tuple[str, str], SessionData] = OrderedDict()
+# And by when the session was written: the official result comes hours later.
+_cache: OrderedDict[tuple[str, str, int], SessionData] = OrderedDict()
 _lock = threading.Lock()
 # One load per session at a time: opening a session fires info, laps, state and
 # messages together, and each would otherwise load its 800,000 samples itself.
-_loading: dict[tuple[str, str], threading.Event] = {}
+_loading: dict[tuple[str, str, int], threading.Event] = {}
 
 
 def load(session_key: str) -> SessionData:
-    key = (str(config.LAKE_DIR.resolve()), session_key)
+    # shortcut: written by another program, a session read in the 10 s before the lake is looked at again
+    # (store/db.RECHECK_S) keeps its old result until the app is started again.
+    key = (str(config.LAKE_DIR.resolve()), session_key, written(session_key))
     while True:
         with _lock:
             if key in _cache:

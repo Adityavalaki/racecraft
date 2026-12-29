@@ -234,6 +234,9 @@ export function look(ms = loading() ? 2000 : 30_000) {
       if (n > 0 || results) {
         clearAnswers();
         await lists();
+        // the race on screen may be one of those: it goes on from where it is
+        const r = results && R && !R.live && (await read(R.id).catch(() => null));
+        if (r && r.id == R.id) put(r);
         if (R && n > 0) toast(n > 1 ? `${n} new sessions are here` : "A new session is here");
       }
       settings.renew();

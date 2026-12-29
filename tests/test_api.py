@@ -15,7 +15,7 @@ from racecraft.api import replay_view
 from racecraft.api import session as session_store
 from racecraft.api.app import app
 from racecraft.model import strategy
-from racecraft.store import lake
+from racecraft.store import db, lake
 
 KEY = "2024_01_R"
 LAP = 90.0
@@ -182,6 +182,15 @@ def test_the_cache_does_not_confuse_two_lakes(client, tmp_path, monkeypatch):
     monkeypatch.setattr(config, "LAKE_DIR", other)
     with pytest.raises(KeyError):
         session_store.load(KEY)      # not the cached one from the first lake
+
+
+def test_a_result_that_comes_later_is_shown_without_a_restart(client, tmp_path):
+    """The official one is published hours after the race, when the race may long be open."""
+    assert session_store.load(KEY) is session_store.load(KEY)
+    con = db.connect()
+    tables = {name: con.sql(f"select * exclude (year, round, session) from {name}").df() for name in ("sessions", "results")}
+    lake.write_session(tables | {"results": tables["results"].assign(position=[2, 1])}, 2024, 1, "R", lake=tmp_path)
+    assert session_store.load(KEY).drivers.set_index("abbreviation")["position"].to_dict() == {"LEA": 2, "SEC": 1}
 
 
 def test_an_empty_lake_is_a_404_not_a_server_error(client, tmp_path, monkeypatch):

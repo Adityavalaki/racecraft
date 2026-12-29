@@ -225,6 +225,18 @@ def check_key(value: str) -> str:
     return value
 
 
+def written(session_key: str) -> int:
+    """When a session's row was last written, which is after everything else of it. 0 for one that is not in the lake."""
+    match = _PARTITION.fullmatch(str(session_key))
+    if match is None:
+        return 0
+    year, rnd, code = match.groups()
+    try:
+        return (lake_store.partition_dir("sessions", int(year), int(rnd), code) / FILE_NAME).stat().st_mtime_ns
+    except OSError:
+        return 0
+
+
 def partition(session_key: str) -> str:
     """
     The partition filter for one session, so a telemetry read opens one file.
