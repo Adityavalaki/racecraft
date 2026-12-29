@@ -63,7 +63,8 @@ app.add_middleware(guard.Guard)
 
 
 @app.get("/api/sessions")
-def list_sessions(year: int | None = None, session: str | None = None, limit: int = 500) -> list[dict]:
+def list_sessions(year: int | None = None, session: str | None = None,
+                  limit: int = Query(500, ge=1)) -> list[dict]:
     """Every session in the lake, newest first."""
     where = ["1 = 1"]
     if year:
@@ -126,7 +127,8 @@ def session_state(session_key: str, t: float = Query(..., description="session t
 
 
 @app.get("/api/sessions/{session_key}/frames")
-def session_frames(session_key: str, start: float, end: float, hz: float = Query(5.0, ge=0.2, le=25.0),
+def session_frames(session_key: str, start: float = Query(..., allow_inf_nan=False),
+                   end: float = Query(..., allow_inf_nan=False), hz: float = Query(5.0, ge=0.2, le=25.0),
                    smooth: float = Query(session_store.DEFAULT_SMOOTHING_S, ge=0.0, le=3.0)) -> dict:
     if end < start:
         raise HTTPException(status_code=400, detail="end must be at or after start")
@@ -437,9 +439,11 @@ def session_forecast(session_key: str) -> dict:
     """
     if session_key == live_store.SESSION_KEY:
         raise HTTPException(status_code=422, detail="open a session from the list for its weekend's forecast")
-    season, rnd, _ = _safe(session_key).split("_")
+    parts = _safe(session_key).split("_")
+    if len(parts) != 3 or not (parts[0] + parts[1]).isdecimal():
+        raise HTTPException(status_code=404, detail=f"no session '{session_key}'")
     try:
-        return forecast.for_weekend(int(season), int(rnd))
+        return forecast.for_weekend(int(parts[0]), int(parts[1]))
     except forecast.Unavailable as error:
         raise HTTPException(status_code=503, detail=str(error)) from None
 

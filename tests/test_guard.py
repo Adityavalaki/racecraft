@@ -48,6 +48,21 @@ def test_errors_carry_the_headers_too(client):
     assert response.headers["x-content-type-options"] == "nosniff"
 
 
+def test_a_fault_of_the_server_carries_them_as_well(monkeypatch):
+    def broken():
+        raise RuntimeError
+    monkeypatch.setattr("racecraft.api.insight.circuits", broken)
+    response = TestClient(app, base_url=LOCAL, raise_server_exceptions=False).get("/api/circuits")
+    assert response.status_code == 500 and "log" in response.json()["detail"]
+    assert response.headers["x-frame-options"] == "DENY"
+
+
+def test_senseless_numbers_are_refused(client):
+    assert client.get("/api/sessions?limit=-1").status_code == 422
+    assert client.get("/api/sessions/2026_01_R/frames?start=nan&end=nan").status_code == 422
+    assert client.get("/api/sessions/abc/forecast").status_code == 404
+
+
 def test_another_host_is_refused():
     """DNS rebinding: another site's name pointed at 127.0.0.1."""
     response = TestClient(app, base_url="http://rebind.example").get("/api/circuits")

@@ -97,14 +97,24 @@ class Guard:
             await _refuse(send, "the API answers Racecraft's own pages only")
             return
 
+        begun = False
+
         async def with_headers(message) -> None:
+            nonlocal begun
             if message["type"] == "http.response.start":
+                begun = True
                 present = {k.lower() for k, _ in message.get("headers", [])}
                 message["headers"] = list(message.get("headers", [])) + [
                     (k, v) for k, v in SECURITY_HEADERS if k not in present]
             await send(message)
 
-        await self.app(scope, receive, with_headers)
+        try:
+            await self.app(scope, receive, with_headers)
+        except Exception:
+            # Outside of this, the framework would answer in its own words and without these headers.
+            if not begun:
+                await _refuse(send, "Racecraft could not answer this. The details are in its log.", 500)
+            raise
 
 
 def _same_origin(headers: dict[str, str], host: str) -> bool:
@@ -115,9 +125,9 @@ def _same_origin(headers: dict[str, str], host: str) -> bool:
     return headers.get("sec-fetch-site") not in ("cross-site", "same-site")
 
 
-async def _refuse(send, detail: str) -> None:
+async def _refuse(send, detail: str, status: int = 403) -> None:
     body = json.dumps({"detail": detail}).encode()
-    await send({"type": "http.response.start", "status": 403,
+    await send({"type": "http.response.start", "status": status,
                 "headers": [(b"content-type", b"application/json"),
                             (b"content-length", str(len(body)).encode()), *SECURITY_HEADERS]})
     await send({"type": "http.response.body", "body": body})
