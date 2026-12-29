@@ -112,16 +112,21 @@ el.addEventListener("close", () => {
   go(S.cur);
   play(!calm);
 });
+let opening = false;
 async function next(by: number) {
+  if (opening) return; // a second press while the session is on its way
   if (steps[at] == "data" && by == 1 && plan != saved) fetchIt();
   if (steps[at] == "wait") {
     const id = newest();
     if (!id) return;
+    opening = true;
     try {
       await openSession(id);
     } catch (e) {
       trouble = (e as Error).message;
       return draw();
+    } finally {
+      opening = false;
     }
   }
   at += by;

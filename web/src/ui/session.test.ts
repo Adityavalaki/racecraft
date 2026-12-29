@@ -111,6 +111,7 @@ test("without any data the first start asks how much, says why it does not come,
   await pass(10);
   expect(SESSIONS).toHaveLength(1);
   expect(next().disabled).toBe(false);
+  next().click(); // twice, as one does when nothing seems to happen
   await on();
   expect(R.id).toBe("2026_20_FP1");
   expect($$("[data-fd]").map(b => b.textContent)).toEqual(["Aaa", "Bbb"]);
