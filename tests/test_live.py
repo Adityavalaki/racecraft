@@ -281,6 +281,24 @@ def test_the_session_now_is_the_nearest_one_within_the_window(monkeypatch):
     assert quiet is None
 
 
+def test_a_day_of_winter_testing_counts_from_morning_to_evening(monkeypatch):
+    """It has round 0, and F1 lists it as a practice."""
+    schedule = pd.DataFrame([{
+        "RoundNumber": 0, **{f"Session{n}": f"Practice {n}" for n in (1, 2, 3)}, "Session4": "None", "Session5": "None",
+        **{f"Session{n}DateUtc": pd.Timestamp(f"2026-02-1{n} 07:00") for n in (1, 2, 3)},
+        "Session4DateUtc": pd.NaT, "Session5DateUtc": pd.NaT,
+    }])
+    monkeypatch.setattr("fastf1.get_event_schedule",
+                        lambda _year, include_testing: schedule if include_testing else schedule[:0])
+    monkeypatch.setattr(feed_module, "_use_project_cache", lambda: None)
+
+    def at(day, hour):
+        found = feed_module.current_session(datetime(2026, 2, day, hour, tzinfo=timezone.utc), early=timedelta(minutes=20))
+        return found and (found.round_number, found.session_name)
+    assert [at(11, 6), at(11, 8), at(11, 15), at(12, 9), at(12, 18)] == [
+        None, (0, "Practice 1"), (0, "Practice 1"), (0, "Practice 2"), None]
+
+
 def test_fastf1s_cache_is_opened_once(monkeypatch, tmp_path):
     """Opening it again throws away the one that is there, and the whole app ended when another thread was using it."""
     import fastf1

@@ -152,6 +152,15 @@ describe("who is where", () => {
     expect([E.N, E.TE, E.ended(E.TE)]).toEqual([3, 300, true]);
   });
 
+  it("goes on after the lunch break of a day of winter testing", () => {
+    const at = (...said: string[]) => build(replay([car("AAA", null, 90, 3)], {
+      session_key: "live", session: { ...replay([car("AAA", 1, 1, 1)]).session, session_name: "Practice 1", round: 0 },
+      messages: said.map((text, i) => [100 * i, 1, "flag", null, [], "", text]),
+    })).done;
+    const green = "GREEN LIGHT - PIT EXIT OPEN", flag = "CHEQUERED FLAG";
+    expect([at(green), at(green, flag), at(green, flag, green), at(green, flag, green, flag)]).toEqual([false, true, false, true]);
+  });
+
   it("goes on with a live race after the last lap that ended, and knows who does not come round any more", () => {
     E.take(build(replay([
       car("AAA", 1, 100, 6),

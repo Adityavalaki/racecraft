@@ -150,7 +150,7 @@ def watch() -> None:
                 continue
             wait = 60
             name = session.session_name.lower().replace(" ", "-")
-            path = recording_path(f"{session.year}-{session.round_number:02d}-{name}")
+            path = recording_path(f"{session.starts:%Y-%m-%d}-{name}")          # two weeks of winter testing have the same names
             path.parent.mkdir(parents=True, exist_ok=True)
             client = _client(path, SILENCE_TIMEOUT_S, until_over=True)
             log.info("live timing of %s goes to %s", session.session_name, path)

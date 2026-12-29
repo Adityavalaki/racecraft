@@ -208,7 +208,9 @@ export function build(a: Replay): Race {
   const race = /^(race|sprint)$/i.test(a.session.session_name),
     live = a.session_key == "live",
     flags = a.messages.filter(m => /^CHEQUERED FLAG/i.test(m[6])).length,
-    done = !live || flags >= (a.parts.length ? 3 : 1),
+    // a day of winter testing, round 0, has a lunch break and goes on with a green light
+    noon = a.session.round == 0 && a.messages.findLast(m => /^(CHEQUERED FLAG|GREEN LIGHT)/i.test(m[6])),
+    done = !live || (flags >= (a.parts.length ? 3 : 1) && !(noon && /^GREEN/i.test(noon[6]))),
     driven = Math.max(1, ...a.drivers.map(d => d.end.findLastIndex(v => v != null) + 1)),
     laps = done ? driven : Math.max(driven, a.laps), // more can have been planned than was driven
     usual = middle(a.drivers.flatMap(d => d.time.filter(v => v != null))) ?? 90,

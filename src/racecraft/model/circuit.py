@@ -22,7 +22,8 @@ GREEN, YELLOW, SAFETY_CAR, RED, VSC, VSC_ENDING = "1", "2", "4", "5", "6", "7"
 NEUTRALISED = (SAFETY_CAR, VSC, VSC_ENDING)
 
 # FastF1's location names drift between seasons: Monaco became "Monte Carlo"
-# in 2026, Miami "Miami Gardens" in 2025 and Yas Island "Yas Marina" in 2026. Keying analysis on the raw
+# in 2026, Miami "Miami Gardens" in 2025, Yas Island "Yas Marina" and Sakhir, in winter testing, "Bahrain" in 2026.
+# Keying analysis on the raw
 # name silently splits a circuit's history in two, which is exactly the history
 # a circuit-level estimate depends on. (Event names drift too — Barcelona's
 # race stopped being the "Spanish Grand Prix" when Madrid took the title in
@@ -31,6 +32,7 @@ CIRCUIT_ALIASES = {
     "Monte Carlo": "Monaco",
     "Miami Gardens": "Miami",
     "Yas Marina": "Yas Island",
+    "Bahrain": "Sakhir",
 }
 
 

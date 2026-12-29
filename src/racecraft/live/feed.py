@@ -44,6 +44,8 @@ log = logging.getLogger(__name__)
 # somewhere over a minute, so ten seconds is far finer than the data changes.
 REFRESH_INTERVAL_S = 10.0
 SESSION_KEY = "live"
+# A day of winter testing is one session, from ten in the morning until seven.
+TEST_DAY = timedelta(hours=10)
 
 
 class NotRecording(RuntimeError):
@@ -85,6 +87,8 @@ class LiveSession:
     round_number: int
     session_name: str
     starts: datetime | None = field(default=None, compare=False)
+    # FastF1's own, as winter testing cannot be asked for by its round
+    event: object = field(default=None, compare=False, repr=False)
 
     @property
     def key(self) -> str:
@@ -99,28 +103,29 @@ def current_session(now: datetime | None = None, within: timedelta = timedelta(h
     `within` is generous on purpose: a session's listed start time is when the
     lights go out, and the feed carries useful data well before and after it.
     `early` is how long before its start a session counts, when that is not as
-    long as after it.
+    long as after it. Winter testing counts too, as round 0.
     """
     import fastf1
 
     _use_project_cache()
     now = now or datetime.now(timezone.utc)
-    schedule = fastf1.get_event_schedule(now.year, include_testing=False)
+    schedule = fastf1.get_event_schedule(now.year, include_testing=True)
     best: tuple[timedelta, LiveSession] | None = None
 
     for _, event in schedule.iterrows():
+        until = within if event["RoundNumber"] else max(within, TEST_DAY)
         for number in range(1, 6):
             name = event.get(f"Session{number}")
             starts = event.get(f"Session{number}DateUtc")
-            if not isinstance(name, str) or pd.isna(starts):
+            if name not in config.SESSION_CODES or pd.isna(starts):
                 continue
             starts = pd.Timestamp(starts)
             if starts.tzinfo is None:
                 starts = starts.tz_localize("UTC")
             since = now - starts.to_pydatetime()
-            if -(early or within) <= since <= within and (best is None or abs(since) < best[0]):
+            if -(early or within) <= since <= until and (best is None or abs(since) < best[0]):
                 best = (abs(since), LiveSession(int(now.year), int(event["RoundNumber"]), name,
-                                                starts.to_pydatetime()))
+                                                starts.to_pydatetime(), event))
     return best[1] if best else None
 
 
@@ -260,7 +265,8 @@ def _connection(path: Path, state: dict, lines: list[str], session: LiveSession,
     if state:
         state_module.give(livedata, state, race)
 
-    ses = fastf1.get_session(session.year, session.round_number, session.session_name)
+    ses = (fastf1.get_session(session.year, session.round_number, session.session_name) if session.event is None
+           else session.event.get_session(session.session_name))
     # FastF1 also asks another server for the result and the first lap's times, at every read. There is no result yet,
     # and the state has the grid.
     ses._drivers_results_from_ergast = lambda **_: None

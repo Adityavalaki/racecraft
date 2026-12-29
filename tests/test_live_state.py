@@ -111,24 +111,28 @@ def read(tmp_path, monkeypatch):
     def nothing_outside(*_a, **_k):
         raise requests.ConnectionError("a live recording asked the network")
 
-    def session(year, round_number, name):
+    def event(year, round_number):
         day = pd.Timestamp("2026-12-06")
-        event = fastf1.events.Event({
+        return fastf1.events.Event({
             "RoundNumber": round_number, "Country": "X", "Location": "X", "OfficialEventName": "X", "EventName": "Test Grand Prix",
-            "EventDate": day, "EventFormat": "conventional", "F1ApiSupport": True,
+            "EventDate": day, "EventFormat": "conventional" if round_number else "testing", "F1ApiSupport": True,
             **{f"Session{i}": s for i, s in enumerate(("Practice 1", "Practice 2", "Practice 3", "Qualifying", "Race"), 1)},
             **{f"Session{i}Date": day.tz_localize("UTC") for i in range(1, 6)}, **{f"Session{i}DateUtc": day for i in range(1, 6)},
         }, year=year)
-        return fastf1.core.Session(event, name, f1_api_support=True)
+
+    def session(year, round_number, name):
+        assert round_number, "FastF1 does not find winter testing by its round: two weeks have round 0"
+        return event(year, round_number).get_session(name)
 
     monkeypatch.setattr(requests.sessions.Session, "request", nothing_outside)
     monkeypatch.setattr(feed_module, "_use_project_cache", lambda: None)
     monkeypatch.setattr(fastf1, "get_session", session)
 
-    def tables(joins, until=1e9, name="Race"):
+    def tables(joins, until=1e9, name="Race", round_number=23):
         path = tmp_path / "live.txt"
         path.write_text(recording(joins, until, race=name == "Race"), encoding="utf-8")
-        found = feed_module.tables_from_recording(path, feed_module.LiveSession(2026, 23, name))
+        found = feed_module.tables_from_recording(path, feed_module.LiveSession(
+            2026, round_number, name, event=None if round_number else event(2026, 0)))
         lights_out = (ZERO.tz_localize("UTC") - found["sessions"]["t0_utc"].iloc[0]).total_seconds()
         laps = found["laps"]
         laps["ends"] = (laps["lap_end_t"] - lights_out).round(1)      # on the race's own clock
@@ -166,6 +170,11 @@ def test_a_race_joined_late_has_its_earlier_laps_and_goes_on_counting(read):
     assert laps.loc[(1, 1), "lap_time_s"] == 90.0, "the best lap comes with its number"
     assert laps.xs(6, level="lap_number")["position"].to_dict() == {1: 1, 4: 2, 44: 3}
     assert found["sessions"][["start_t", "joined_t"]].iloc[0].tolist() == [-400.0, 0.0], "the start was before the recording"
+
+
+def test_a_day_of_winter_testing_is_read_like_a_practice(read):
+    _, laps = read([-600.0], name="Practice 1", round_number=0)
+    assert laps.loc[(1, 2), "ends"] == 180.0
 
 
 def test_a_line_that_a_power_cut_tore_does_not_hide_the_rest(tmp_path):
