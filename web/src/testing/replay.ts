@@ -31,7 +31,7 @@ export function replay(drivers: ReplayDriver[], more: Partial<Replay> = {}): Rep
 
 /** What the season can say after a single round, with everything that can be unknown left out. */
 export const FIRST_ROUND: Partial<Answers> = {
-  win: [{ lap: 0, cars: { AAA: [[2, 4], 3, "MEDIUM", false, 0, [3, 1, 0, 0, 2]] } }],
+  win: [{ at: 0, cars: { AAA: [[2, 4], 3, "MEDIUM", false, 0, [3, 1, 0, 0, 2]] } }],
   pred: [["AAA", 0.6, 0.9, 1, 1.4, 1, 1, 3, [0.6, 0.4]], ["BBB", 0.4, 0.9, 1, 1.6, 1, 2, 3, [0.4, 0.6]]],
   stand: [["AAA", "Test Aaa", "Team AAA", "#ff8000", 25, 1, 1, [25]], ["XXX", "Somebody Else", "", "#8a8f98", 0, 0, 0, [0]]],
   cons: [["Team AAA", "#ff8000", 25, 1]],

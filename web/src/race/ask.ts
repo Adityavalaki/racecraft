@@ -2,7 +2,7 @@
    Until an answer is here a plain sentence takes its place; where there is none, the sentence says why. */
 import { HttpError, api } from "../api";
 import * as make from "./answers";
-import { LEAD, R, lap } from "./engine";
+import { R, S, since } from "./engine";
 import type { Race } from "./race";
 
 /** A sentence from the server's own words. */
@@ -46,8 +46,8 @@ const none = (p: Part): string => {
     : "";
 };
 const stop = (signal: AbortSignal) => {
-  const l = lap() - 1; // the laps that are done
-  return api.pitWindows(R.id, R.t0 + LEAD[l] + 0.5, signal).then(a => ({ a, lap: l }));
+  const at = since();
+  return api.pitWindows(R.id, R.t0 + at + 0.5, signal).then(a => ({ a, at }));
 };
 
 const PARTS = {
@@ -121,10 +121,9 @@ async function send(p: Part) {
 export function lacks(p: Part): string {
   const no = none(p);
   if (no) return no;
-  const l = lap();
-  if (p == "win" && state.win == "" && !R.win.some(q => q.lap == l - 1)) delete state.win; // every lap has its own
+  if (p == "win" && state.win == "" && !R.win.some(q => q.at == since())) delete state.win; // every lap and every stop has its own
   if (state[p] == null) void send(p);
-  return p == "win" && R.win.some(q => q.lap < l) ? "" : (state[p] ?? ""); // an earlier lap's will do for the moment
+  return p == "win" && R.win.some(q => q.at <= S.t) ? "" : (state[p] ?? ""); // an earlier one will do for the moment
 }
 
 /** Another session is on screen: nothing that was asked for the last one arrives any more. newest: the last session of its season

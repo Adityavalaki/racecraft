@@ -232,13 +232,35 @@ export const rejoin = (c: string, loss: number) => {
     before = rest.filter(q => q.gap < g);
   return { p: before.length + 1, ah: before.at(-1), be: rest.find(q => q.gap >= g), g };
 };
-/** What a stop costs, as worked out on the latest lap there is an answer for. */
+/** Since when a stop costs what it costs: the leader began this lap, or somebody has stopped after that. */
+export const since = () =>
+  Math.max(LEAD[lap() - 1], ...D.flatMap(d => d.pit.map(p => d.T[p]).filter(t => t <= S.t)));
+/** What a stop costs, in the latest answer there is. */
 export const win = () => {
-  let w: Win = { lap: 0, cars: {} };
-  for (const q of R.win) if (q.lap <= lap() - 1) w = q;
+  let w: Win = { at: 0, cars: {} };
+  for (const q of R.win) if (q.at <= S.t) w = q;
   return w;
 };
-export const plan = (d: Driver): Cost | undefined => win().cars[d.c];
+/** The same for one driver and the laps that are still to come: a lap that has gone by is no choice any more. */
+export const plan = (d: Driver): Cost | undefined => {
+  const c = win().cars[d.c];
+  if (!c) return;
+  const [good, best, next, none, first, all] = c,
+    from = Math.max(first, lap()),
+    left = all.slice(from - first);
+  if (!left.length) return;
+  if (none) return [good, best, next, none, from, left];
+  const least = Math.min(...left),
+    near = left.flatMap((v, i) => (v <= least + 2 ? [from + i] : [])); // the two seconds the server's own window has
+  return [
+    [near[0], near[near.length - 1]],
+    from + left.indexOf(least),
+    next,
+    none,
+    from,
+    left.map(v => v - least),
+  ];
+};
 /** The forecast has a chance for every single place. The oldest ones know only the win, the podium and the points (D-026). */
 export const eachPlace = () => !R.pred.length || R.pred.some(q => q[8].length);
 /** What was asked, "in the top n", or the nearest question that an old forecast has an answer to. */

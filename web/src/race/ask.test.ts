@@ -89,6 +89,17 @@ test("what a stop costs is asked lap by lap, with an earlier lap's answer until 
   expect(asked.map((q) => q.url.split("?")[1])).toEqual(["t=3600.50", "t=3780.50"]);
 });
 
+test("a stop changes what the next one costs: it is asked again in the middle of the lap", async () => {
+  fresh(take(build(replay([car("AAA", 1, 90, 5), car("BBB", 2, 91, 5, { pit: [2] })], { session_key: "2026_20_R" }))));
+  for (const [i, t] of [181, 190, 200].entries()) { // BBB comes in after 182 seconds
+    S.t = t;
+    rank();
+    lacks("win");
+    await asked[i]?.answer({ cars: [], model: { pit_loss_s: 20 } });
+  }
+  expect(asked.map((q) => q.url.split("?")[1])).toEqual(["t=3780.50", "t=3782.50"]);
+});
+
 test("the season is fetched ahead, one after another, the models only when somebody looks", async () => {
   open("2026_20_R");
   await vi.advanceTimersByTimeAsync(1500);

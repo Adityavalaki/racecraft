@@ -25,9 +25,9 @@ export type Cost = [
   from: number,
   seconds: number[],
 ];
-/** The costs as they were worked out on one lap of the race. */
+/** The costs as they were worked out at one second of the race. */
 export interface Win {
-  lap: number;
+  at: number;
   cars: Record<string, Cost>;
 }
 export type Chance = [
@@ -135,7 +135,7 @@ export const NOTHING: Answers = {
 const tint = (r: Race, team: string | null, own: string | null) => r.drv.find(d => d.team == team)?.hex ?? colour(own);
 
 /** lap: how many laps were done when it was asked */
-export const windows = ({ a, lap }: { a: PitWindows; lap: number }, r: Race): Partial<Answers> => {
+export const windows = ({ a, at }: { a: PitWindows; at: number }, r: Race): Partial<Answers> => {
   const cars = Object.fromEntries(
     a.cars.flatMap(({ abbreviation, window: w }) =>
       w?.costs?.length && abbreviation
@@ -148,7 +148,7 @@ export const windows = ({ a, lap }: { a: PitWindows; lap: number }, r: Race): Pa
         : [],
     ),
   );
-  return { pitloss: r.pitloss ?? a.model.pit_loss_s, win: [...r.win, { lap, cars }].sort((x, y) => x.lap - y.lap) };
+  return { pitloss: r.pitloss ?? a.model.pit_loss_s, win: [...r.win, { at, cars }].sort((x, y) => x.at - y.at) };
 };
 export const prediction = (a: Prediction, r: Race): Partial<Answers> => ({
   sims: { ...r.sims, race: a.basis.runs },

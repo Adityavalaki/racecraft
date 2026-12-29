@@ -10,19 +10,21 @@ import {
   cap,
   clamp,
   chance,
+  doneLap,
   eachPlace,
   ended,
   fate,
   lap,
   me,
   nth,
+  plan,
   plural,
+  pos,
   rejoin,
   share_,
   stints,
   top,
   tyre,
-  win,
 } from "../race/engine";
 import {
   TY,
@@ -45,16 +47,18 @@ import {
   type Screen,
 } from "./parts";
 
-/** the tyres every driver has used, for whoever has no stop left */
+/** the tyres every driver has used, for whoever has no stop left: as many rows as can be read, around yours */
 const used = (w: number, h: number) => {
   const l = lap(),
-    rh = (h - 24) / O.length,
+    n = clamp(Math.floor((h - 24) / 14), 1, O.length),
+    first = clamp(pos(S.sel) - (n >> 1), 0, O.length - n),
+    rh = (h - 24) / n,
     X = (q: number) => 58 + ((q - 1) / N) * (w - 66),
     f = clamp(Math.round(rh * 0.62), 12, 15);
   return svg(
     w,
     h,
-    O.map((o, i) => {
+    O.slice(first, first + n).map((o, i) => {
       const y = i * rh,
         m = o.d.c == S.sel;
       return (
@@ -73,7 +77,7 @@ const used = (w: number, h: number) => {
         .filter(q => q > 1 && q < l - 4)
         .map(q => tx(X(q), h - 3, q, "middle"))
         .join("") +
-      tx(X(l + 1) - 3, h - 3, l, "end"),
+      (X(l + 1) - X(1) > 60 ? tx(X(l + 1) - 3, h - 3, l, "end") : ""),
     "The tyres every driver has used",
   );
 };
@@ -101,21 +105,22 @@ export const strategy: Screen = {
   ],
   needs: () => ["win"],
   say: () => {
-    const c = win().cars[S.sel];
+    const c = plan(BY[S.sel]);
     if (!c && !ended() && !me().out && /[IW]/.test(tyre(me())))
       return `${nm(S.sel)} is on wet-weather tyres. The model plans dry stops only.`;
+    if (!c && R.live && !me().out && me().d.pit.includes(doneLap(me())))
+      return `${nm(S.sel)} has just stopped. The new tyres are known when this lap is done.`;
     if (!c || me().out) return `No stop left to plan for ${nm(S.sel)}.`;
-    const now = c[5][clamp(lap() - c[4], 0, c[5].length - 1)];
+    const now = c[5][0];
     if (c[3]) return `${nm(S.sel)} can go to the flag without another stop. One now would cost ${now.toFixed(1)} s.`;
     return now < 1
       ? `Now is as good as any: ${nm(S.sel)} loses under a second by stopping this lap.`
       : `Stay out, ${nm(S.sel)}. Lap ${c[1]} is cheapest, and stopping now costs ${now.toFixed(1)} s more.`;
   },
   r: (w, h, v) => {
-    const Wn = win(),
-      l = lap();
+    const l = lap();
     if (v[2]) {
-      const a = O.filter(o => Wn.cars[o.d.c] && !o.out).slice(0, 20),
+      const a = O.filter(o => !o.out && plan(o.d)).slice(0, 20),
         rh = (h - 22) / a.length,
         X = (q: number) => 84 + ((q - l) / (N - l || 1)) * (w - 100);
       if (!a.length) return used(w, h);
@@ -124,27 +129,24 @@ export const strategy: Screen = {
         h,
         a
           .map((o, i) => {
-            const c = Wn.cars[o.d.c],
+            const c = plan(o.d)!,
               y = i * rh,
               f = o.d.c == S.sel;
             return (
               (f ? rc(0, y, w, rh - 1, "var(--i)", 5) : "") +
               `<text x="8" y="${y + rh / 2 + 5}" class="hi" style="${f ? "fill:var(--s)" : ""}">${o.d.c}</text>` +
               c[5]
-                .map((q, k) => {
-                  const L = c[4] + k;
-                  return L < l
-                    ? ""
-                    : rc(
-                        X(L),
-                        y + 3,
-                        (w - 100) / (N - l || 1) - 1,
-                        rh - 7,
-                        heat(1 - Math.min(q, 12) / 12),
-                        2,
-                        q > 12 ? 0.18 : 0.92,
-                      );
-                })
+                .map((q, k) =>
+                  rc(
+                    X(c[4] + k),
+                    y + 3,
+                    (w - 100) / (N - l || 1) - 1,
+                    rh - 7,
+                    heat(1 - Math.min(q, 12) / 12),
+                    2,
+                    q > 12 ? 0.18 : 0.92,
+                  ),
+                )
                 .join("") +
               `<circle cx="${X(c[1]) + (w - 100) / (N - l || 1) / 2}" cy="${y + rh / 2 - 0.5}" r="4.5" fill="#0a0c0d" stroke="#fff" stroke-width="2"/>`
             );
@@ -155,18 +157,17 @@ export const strategy: Screen = {
         "What a stop costs each car on each lap",
       );
     }
-    const c = Wn.cars[S.sel];
-    if (!c || me().out || c[4] + c[5].length <= l) return used(w, h);
+    const c = plan(BY[S.sel]);
+    if (!c || me().out) return used(w, h);
     const L = clamp(v[0], l, c[4] + c[5].length - 1),
       W = w > 540 ? w * 0.66 : w,
       mx = Math.min(26, Math.max(...c[5])) || 1,
       X = (q: number) => 8 + ((q - l) / (c[4] + c[5].length - 1 - l || 1)) * (W - 16),
       Y = (q: number) => h - 34 - (Math.min(q, mx) / mx) * (h - 64),
-      pt = c[5].map((q, k) => [X(c[4] + k), Y(q), c[4] + k]).filter(q => q[2] >= l),
+      pt = c[5].map((q, k) => [X(c[4] + k), Y(q)]),
       cost = c[5][L - c[4]] ?? 0,
       rj = rejoin(S.sel, v[1]),
-      from = Math.max(l, c[0][0]), // a car behind the leader could still have stopped a lap ago
-      to = Math.max(from, c[0][1]);
+      [from, to] = c[0];
     return (
       `<div class="two" style="position:absolute;inset:0;grid-template-columns:${w > 540 ? "66% 1fr" : "1fr"}"><div>` +
       svg(

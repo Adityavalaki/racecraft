@@ -9,7 +9,8 @@ gaps come from the timing at the clock's time, so nothing after it is used.
 For each running car: the stop lap that loses least over the rest of the race,
 and every lap within two seconds of it. For each car within three seconds of
 the one ahead: the chance that stopping first gets it the place. Until the
-first lap is done, the tyres are the ones each car stands on the grid with.
+first lap is done, the tyres are the ones each car stands on the grid with, and
+after a stop they are the new set.
 """
 
 from __future__ import annotations
@@ -56,15 +57,22 @@ def for_session(session_key: str, t: float, live=None) -> dict:
                 row["status"] = "racing"
     total = int(model.get("total_laps") or data.meta.get("total_laps") or 0)
     used = _compounds_run(data.laps, t)
-    grid = data.laps[data.laps["lap_number"] == 1].set_index("driver_number") if len(data.laps) else data.laps
+    laps = data.laps.assign(stop=data.laps["is_pit_in_lap"].eq(True)) if len(data.laps) else data.laps
+    lap_of = {(int(r.driver_number), int(r.lap_number)): r for r in laps.itertuples()}
 
     cars, windows = [], {}
     for row in state["drivers"]:
         number = int(row["driver_number"])
         compound, age, done = row.get("compound"), row.get("tyre_life"), int(row.get("laps_completed") or 0)
-        starting = row.get("status") == "not_started" and number in grid.index
-        if starting and pd.notna(grid.at[number, "tyre_life"]):
-            compound, age = grid.at[number, "compound"], int(grid.at[number, "tyre_life"]) - 1
+        here, last = lap_of.get((number, done + 1)), lap_of.get((number, done))
+        # On its first lap a car counts as out as soon as the leader has finished that lap.
+        starting = done == 0 and here is not None and state["leader_lap"] < 2
+        # An age that nobody noted (one set in sixty in 2026) counts from the stop, as if the set had been new.
+        life = None if here is None else here.tyre_life if pd.notna(here.tyre_life) else here.laps_in_stint
+        if here is not None and here.compound in DRY | WET and pd.notna(life):
+            compound, age = here.compound, int(life) - 1
+        elif last is not None and last.stop:
+            compound = None             # live, the new set is known when its first lap is done
         entry = {"driver_number": number, "abbreviation": row.get("abbreviation"), "team_color": row.get("team_color"),
                  "position": row.get("position"), "status": row.get("status"), "compound": compound, "age": age,
                  "laps_completed": done, "stops": row.get("stops"), "used": sorted(used.get(number, set())),

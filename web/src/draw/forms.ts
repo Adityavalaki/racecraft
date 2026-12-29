@@ -653,7 +653,7 @@ export const F = {
       if (!w || c == null || at < lap() || flagged(d) || isOut(d)) return;
       o[3] = clamp(Math.min(GEO.rh * 0.4, pitch() * 1.05) * (0.16 + 0.84 * Math.exp(-c / 3)), 1.1, 11);
       o[2] = at == w[1] ? 4 : 2 - clamp(c / 12);
-      put(o, at == Math.max(w[1], lap()) ? PAL.s : mix3(PAL.k, PAL.g, 0.1 + 0.62 * clamp(c / 12)));
+      put(o, at == w[1] ? PAL.s : mix3(PAL.k, PAL.g, 0.1 + 0.62 * clamp(c / 12)));
     },
     tags: () =>
       D.flatMap(d => {

@@ -1,6 +1,6 @@
 /* The screens for planning ahead say no more than the models know. */
 import { beforeEach, expect, test, vi } from "vitest";
-import { plain, show } from "../testing/page";
+import { at, plain, show } from "../testing/page";
 import { car } from "../testing/replay";
 import { api, type Insight, type PitWindows, type Prediction } from "../api";
 import { R, S, V, share_, win } from "../race/engine";
@@ -51,6 +51,21 @@ test("a car that can go to the flag is not sent to the pits", async () => {
   S.sel = "BBB";
   expect(say("strategy")).toBe("Stay out, Bbb. Lap 4 is cheapest, and stopping now costs 5.0 s more.");
   expect(figure("strategy")).toMatch(/Good window, laps 3 to 5.*Hards fit best next/s);
+  at(370); // on lap 5 the cheapest one has gone by, and is no choice any more
+  expect(say("strategy")).toBe("Now is as good as any: Bbb loses under a second by stopping this lap.");
+  expect(figure("strategy")).toMatch(/Good window, lap 5</);
+  expect(figure("strategy", [1, 21, 1, 0])).toContain("Now, lap 5");
+  at(460);
+  expect(say("strategy")).toBe("No stop left to plan for Bbb.");
+});
+
+test("a small panel shows the tyres of as many cars as can be read, around yours", async () => {
+  await show(Array.from({ length: 20 }, (_, i) => car(String.fromCharCode(65 + i).repeat(3), i + 1, 90 + i / 10, 12)));
+  S.sel = "TTT";
+  const small = SCR.strategy.r(300, 108, V.strategy);
+  expect([...small.matchAll(/class="hi"[^>]*>(\w+)</g)].map(m => m[1])).toEqual(["OOO", "PPP", "QQQ", "RRR", "SSS", "TTT"]);
+  expect(small).toContain("Lap 1");
+  expect(small).not.toMatch(/>1</); // the lap it is now would stand on top of it
 });
 
 test("a forecast that knows only the win, the podium and the points is asked for nothing else", async () => {

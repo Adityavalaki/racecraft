@@ -2,7 +2,7 @@
    for the next frame only while something moves. */
 import * as FO from "../draw/forms";
 import * as world from "../draw/world";
-import { BY, D, N, O, R, S, TE, V, clamp, clock, doneLap, ended, hidden, lap, part, rank, secret } from "../race/engine";
+import { BY, D, N, O, R, S, TE, V, clamp, clock, doneLap, ended, hidden, lap, part, rank, secret, win } from "../race/engine";
 import * as real from "../race/real";
 import { GROUPS, SCR } from "../views";
 import { $, $$, dress } from "../views/parts";
@@ -203,7 +203,7 @@ const sig = () => {
     hidden(),
     ...(/tyres|stops|cases|road|crews|braid/.test(f) ? [LIST.map(d => d.c).join("")] : []),
     ...(f == "stops"
-      ? [lap()]
+      ? [lap(), win().at]
       : f == "cases"
         ? [FO.LOOKED.filter(q => q.t <= S.t).length]
         : f == "road"
@@ -376,7 +376,7 @@ function loop(n: number) {
     drawn += acc;
     acc = 0;
     slow();
-    const l = lap() + early(fk()); // a cover comes off in the middle of a lap too
+    const l = `${lap()} ${win().at} ${early(fk())}`; // a stop changes the plans, and a cover comes off, in the middle of a lap too
     if (((four || SCR[fk()].fast) && drawn >= 0.3) || l != lapWas) {
       drawn = 0;
       lapWas = l;

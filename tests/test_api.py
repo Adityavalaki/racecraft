@@ -589,7 +589,7 @@ def test_the_calendar_lists_what_is_here_and_what_is_not_with_each_circuits_shap
     assert client.get("/api/calendar").json() == body
 
 
-def test_there_is_a_plan_from_the_grid_on_with_the_tyres_the_car_starts_on(client, monkeypatch):
+def test_there_is_a_plan_from_the_grid_on_with_the_tyres_the_car_is_on(client, monkeypatch):
     from racecraft.api import insight
 
     monkeypatch.setattr(insight, "for_session", lambda key: {
@@ -598,3 +598,18 @@ def test_there_is_a_plan_from_the_grid_on_with_the_tyres_the_car_starts_on(clien
     cars = client.get(f"/api/sessions/{KEY}/pit-windows?t={START + 10}").json()["cars"]
     assert [(c["compound"], c["age"], c["laps_completed"]) for c in cars] == [("HARD", 4, 0), ("HARD", 4, 0)]
     assert cars[0]["window"]["costs"][0][0] == 0 and cars[0]["window"]["next_compound"] == "MEDIUM"
+
+    data = session_store.load(KEY)
+    laps, first = data.laps, data.laps["lap_number"].eq(1)
+    data.laps = laps.assign(is_pit_in_lap=first, compound=laps["compound"].where(first, "MEDIUM"),
+                            tyre_life=laps["tyre_life"].where(first, laps["lap_number"] - 1))
+
+    def on():
+        cars = pit_view.for_session(KEY, START + LAP + 1)["cars"]       # the leader has stopped, the second is on lap 1 still
+        return [(c["laps_completed"], c["compound"], c["age"], c["window"] is not None) for c in cars]
+    assert on() == [(1, "MEDIUM", 0, True), (0, "HARD", 4, True)]
+    known = data.laps
+    data.laps = known.assign(tyre_life=float("nan"))
+    assert on() == [(1, "MEDIUM", 1, True), (0, "HARD", 0, True)]
+    data.laps = known[first]                                            # live: nobody knows the new set yet
+    assert on()[0] == (1, None, 5, False)
