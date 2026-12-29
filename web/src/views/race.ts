@@ -59,6 +59,7 @@ import {
   two,
   tx,
   ty,
+  inPart,
   untimed,
   type Dial,
   type Screen,
@@ -82,7 +83,7 @@ export const timing: Screen = {
       b = o.gap != null && !O[o.i + 1]?.out && (O[o.i + 1]?.gap ?? -1) >= o.gap ? O[o.i + 1] : null,
       g = o.gap ?? 0;
     return o.out || noTime(o)
-      ? `${nm(S.sel)} ${o.out ? fate(o.d) : untimed()}.`
+      ? `${nm(S.sel)} ${o.out ? fate(o.d) : untimed(o)}.`
       : `${nm(S.sel)} is ${nth(o.i + 1)}${a ? `, ${sec(g - (a.gap ?? 0))} s behind ${a.d.sn}` : ""}${b ? `${a ? " and" : ","} ${sec((b.gap ?? 0) - g)} s ahead of ${b.d.sn}` : ""}.`;
   },
   r: (w, h, v) => {
@@ -199,13 +200,13 @@ export const trace: Screen = {
     if (!d.run) return `${nm(S.sel)} ${fate(d)}.`;
     if (!R.race) {
       const best = Math.min(...d.good.filter(q => all || q[0] <= S.t).map(q => q[1]));
-      return `${nm(S.sel)} ${best < Infinity ? `did ${plural(k, "lap")}, the best in ${mss(best)}` : untimed()}.`;
+      return `${nm(S.sel)} ${best < Infinity ? `did ${plural(k, "lap")}, the best in ${mss(best)}` : untimed(o)}.`;
     }
     return !all
       ? k
         ? `${nm(S.sel)} after lap ${k}.`
         : `${nm(S.sel)} starts ${nth(d.grid)}.`
-      : `${nm(S.sel)} started ${nth(d.grid)}${low ? `, ran as low as ${nth(low)}` : ""} and ${d.out ? `stopped on lap ${d.last}` : `finished ${nth(d.fin)}`}.`;
+      : `${nm(S.sel)} started ${nth(d.grid)}${low > d.grid ? `, ran as low as ${nth(low)}` : ""} and ${d.out ? `stopped on lap ${d.last}` : `finished ${nth(d.fin)}`}.`;
   },
   r: (w, h, v) => {
     // laps, which a race has in common; else everybody's own laps by the clock
@@ -320,8 +321,16 @@ export const pedals: Screen = {
       b = BY[S.riv].tel;
     if (S.sel == S.riv) return "Pick a second driver to compare with.";
     if (!a || !b) return "No telemetry for this pair.";
-    const d = a.time - b.time;
-    return `${R.race && a.lap == b.lap ? `On lap ${a.lap}` : "Best lap against best lap"}, ${nm(d < 0 ? S.sel : S.riv)} was ${Math.abs(d).toFixed(2)} s quicker than ${nm(d < 0 ? S.riv : S.sel)}.`;
+    const d = a.time - b.time,
+      // a car's pedals are known for its fastest lap with telemetry, which need not be its best one
+      best = [S.sel, S.riv].every(c => Math.abs(Math.min(...BY[c].good.map(q => q[1])) - BY[c].tel!.time) < 0.0015),
+      laps =
+        R.race && a.lap == b.lap
+          ? `On lap ${a.lap}`
+          : best
+            ? "Best lap against best lap"
+            : `Lap ${a.lap} against lap ${b.lap}, the fastest with telemetry`;
+    return `${laps}, ${nm(d < 0 ? S.sel : S.riv)} was ${Math.abs(d).toFixed(2)} s quicker than ${nm(d < 0 ? S.riv : S.sel)}.`;
   },
   r: (w, h, v) => {
     const A = BY[S.sel],
@@ -441,7 +450,7 @@ export const review: Screen = {
       ) +
       `</div>` +
       (w > 540 && r
-        ? `<div style="display:grid;align-content:start;gap:14px;padding-top:8px"><div><span class="big">${g(d) > 0 ? "+" : g(d) < 0 ? "−" : ""}${Math.abs(g(d))}</span> <span class="d" style="font-size:16px">places</span></div><div style="font-size:16px;line-height:1.55">${r[3]} made and ${r[4]} lost on the track<br>${plural(r[6], "place")} lost in the pit lane</div><div>${r[5].map(q => `<div class="row" style="grid-template-columns:78px 1fr;padding:8px 0"><b>Lap ${q[0]}</b><span class="d">${q[1] ? `Stop cost ${plural(q[1], "place")}` : "Stop cost nothing"}</span></div>`).join("")}</div></div>`
+        ? `<div style="display:grid;align-content:start;gap:14px;padding-top:8px"><div><span class="big">${g(d) > 0 ? "+" : g(d) < 0 ? "−" : ""}${Math.abs(g(d))}</span> <span class="d" style="font-size:16px">${Math.abs(g(d)) == 1 ? "place" : "places"}</span></div><div style="font-size:16px;line-height:1.55">${r[3]} made and ${r[4]} lost on the track<br>${plural(r[6], "place")} lost in the pit lane</div><div>${r[5].map(q => `<div class="row" style="grid-template-columns:78px 1fr;padding:8px 0"><b>Lap ${q[0]}</b><span class="d">${q[1] ? `Stop cost ${plural(q[1], "place")}` : "Stop cost nothing"}</span></div>`).join("")}</div></div>`
         : "") +
       "</div>"
     );
@@ -462,7 +471,7 @@ export const driver: Screen = {
           : `, on ${TY[tyre(o)][0].toLowerCase()}s${a == null ? "" : ` with ${plural(a, "lap")} on them`}`;
     return o.out
       ? `${nm(S.sel, o.d.name)} ${fate(o.d)}.`
-      : `${nm(S.sel, o.d.name)}, ${noTime(o) ? "no time" : nth(o.i + 1)}${away(o.d) ? ", in the garage" : on}.`;
+      : `${nm(S.sel, o.d.name)}, ${noTime(o) ? "no time" + inPart(o) : nth(o.i + 1)}${away(o.d) ? ", in the garage" : on}.`;
   },
   // each lap a dot in the colour of its tyre, the rival's laps as rings; under them the lap being driven, by distance
   r: (w, h, v) => {
@@ -518,7 +527,7 @@ export const driver: Screen = {
             ((q[3] % 5 == 0 && n - 1 - q[3] > 2) || q[3] == n - 1 ? tx(q[0], top - 6, a + q[3] + 1, "middle") : ""),
         );
       s +=
-        tx(lw + 22, 13, `Last ${n} laps. Best <tspan style="fill:${CP.best}" font-weight="750">${mss(low)}</tspan>`) +
+        tx(lw + 22, 13, `${n > 1 ? `Last ${n} laps` : "Last lap"}. Best <tspan style="fill:${CP.best}" font-weight="750">${mss(low)}</tspan>`) +
         `<circle cx="${w - e.sn.length * 7.6 - 14}" cy="8.5" r="4.5" fill="none" stroke="${e.pc}" stroke-width="2"/>` +
         tx(w, 13, e.sn, "end");
     } else if (W) s += tx(lw + 22, 13, me().out ? "No timed laps" : "Lap times start after lap 1");

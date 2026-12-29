@@ -123,8 +123,12 @@ export const who = (c: string): Pick<Driver, "c" | "name" | "sn" | "pc" | "gc"> 
 /* a name in the sentence is a choice: pressing it opens the list of drivers. 0 changes the driver you follow, 1 the one you compare with */
 export const nm = (c: string, k: string | 0 = 0, n = +(c == S.riv)) =>
   `<b data-who="${n}" data-d="${c}" style="--t:${who(c).gc}">${k || who(c).sn}</b>`;
+/** " in part 3", where a driver has no time in that part of a qualifying but one from before it. */
+export const inPart = (o: Place, t = S.t) =>
+  R.knockout && o.d.good.some(q => q[0] <= t) ? ` in part ${o.part + 1}` : "";
 /** Where nobody races: what to say of a driver without a lap time. */
-export const untimed = () => (ended() ? "set no time" : "has no time yet");
+export const untimed = (o: Place, t = S.t) =>
+  ended(t) ? `set no time${inPart(o, t)}` : `has no time${inPart(o, t)} yet`;
 /** How far behind a car is: behind the leader, the car ahead of it (1) or the driver you follow (2). */
 export const behind = (o: Place, from = 0) => {
   const to = from == 2 ? me() : from ? O[o.i - 1] : null;
@@ -138,7 +142,7 @@ export const pair = (c: string, e: string): string => {
     x = nm(c, 0, 0),
     y = nm(e, 0, 1),
     // what became of a car that is out, or has no time; else ""
-    no = (o: Place) => (o.out ? fate(o.d) : noTime(o) ? untimed() : ""),
+    no = (o: Place) => (o.out ? fate(o.d) : noTime(o) ? untimed(o) : ""),
     at = (o: Place) => nth(o.i + 1),
     first = !a.i && b.i == 1;
   if (S.t < 4) return R.race ? `Lights out in ${R.place}` : `${R.session} in ${R.place}`;

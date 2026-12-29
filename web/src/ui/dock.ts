@@ -23,10 +23,11 @@ import {
   noTime,
   nth,
   order,
+  roundN,
   secret,
 } from "../race/engine";
 import type { Driver } from "../race/race";
-import { $, TY, nm } from "../views/parts";
+import { $, TY, inPart, nm, untimed } from "../views/parts";
 import { line, set } from "./dom";
 import { event, spoken } from "./head";
 import { controls, figure } from "./panel";
@@ -391,17 +392,17 @@ const saysAt = (t: number) => {
   if (weekends()) {
     const v = clamp(Math.round(t), 1, open()),
       a = Object.entries(FO.SUM).sort((x, y) => y[1][v] - x[1][v])[0];
-    return `Race ${v}, ${R.rounds[v - 1]}. ${BY[a[0]]?.sn || a[0]} leads with ${a[1][v]} points`;
+    return `${roundN(v)}, ${R.rounds[v - 1]}. ${BY[a[0]]?.sn || a[0]} leads with ${a[1][v]} points`;
   }
   const when = R.race ? `Lap ${lapAt(t)}` : clock(t);
   if (S.hide && t > S.t) return when;
   const a = order(t),
     i = a.findIndex(o => o.d.c == S.sel),
     o = a[i];
-  if (noTime(a[0])) return `${when}. Nobody has a time yet`;
+  if (noTime(a[0])) return `${when}. Nobody has a time${inPart(a[0], t)} yet`;
   return (
     `${when}. ${a[0].d.sn} ${R.race ? "leads" : "is fastest"}` +
-    (i ? `, ${o.d.sn} ${o.out ? "is out" : noTime(o) ? "has no time yet" : "is " + nth(i + 1)}` : "")
+    (i ? `, ${o.d.sn} ${o.out ? "is out" : noTime(o) ? untimed(o, t) : "is " + nth(i + 1)}` : "")
   );
 };
 const tip = (html: string, x: number) => {

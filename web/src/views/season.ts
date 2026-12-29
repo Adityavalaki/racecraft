@@ -1,5 +1,5 @@
 /* The screens about the season: the championship, the pit crews, teammates, the starts, and what was left in qualifying. */
-import { BY, D, R, S, clamp, cum, fate, mss, nth, plural, secret, share_ } from "../race/engine";
+import { BY, D, R, S, clamp, cum, fate, mss, nth, plural, roundN, secret, share_, sprinted } from "../race/engine";
 import { champ, dl, drvDial, ln, nm, note, pcOf, pick, rc, spread, svg, teamN, tx, who, type Screen } from "./parts";
 
 const rounds = () => R.rounds.length || 1;
@@ -7,7 +7,7 @@ export const standings: Screen = {
   n: "Standings",
   k: [
     dl(
-      v => "After race " + v,
+      v => (sprinted(v) ? "After the sprint" : "After race " + v),
       1,
       rounds,
       1,
@@ -33,10 +33,10 @@ export const standings: Screen = {
     if (!q) return `${nm(c)} has no points yet.`;
     const x = nm(c, q.s),
       d = plural(Math.abs(q.p - a[i ? 0 : 1].p), "point"),
-      r = R.rounds[v[0] - 1];
+      r = `${R.rounds[v[0] - 1]} ${sprinted(v[0]) ? "sprint" : "GP"}`;
     return i
-      ? `${x} is ${nth(i + 1)}, ${d} behind ${a[0].s} after the ${r} GP.`
-      : `${x} leads by ${d} after the ${r} GP.`;
+      ? `${x} is ${nth(i + 1)}, ${d} behind ${a[0].s} after the ${r}.`
+      : `${x} leads by ${d} after the ${r}.`;
   },
   r: (w, h, v) => {
     if (v[1] == 2 && !R.title.length) return note("The title is decided.");
@@ -133,7 +133,7 @@ export const standings: Screen = {
                 .map((y, k) => tx(X(n) + 9, y, a[k].c, "start", "hi"))
                 .join("") +
               `<path d="M${X(v[0])} 0V${h - 24}" stroke="var(--a)" stroke-width="3"/>` +
-              tx(clamp(X(v[0]), 26, gw - 70), h - 6, "Race " + v[0], "middle", "hi"),
+              tx(clamp(X(v[0]), 26, gw - 70), h - 6, roundN(v[0]), "middle", "hi"),
             "Points through the season",
           ) +
           "</div>"

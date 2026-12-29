@@ -2,7 +2,7 @@
    for the next frame only while something moves. */
 import * as FO from "../draw/forms";
 import * as world from "../draw/world";
-import { BY, D, N, O, R, S, TE, V, clamp, clock, doneLap, ended, hidden, lap, part, rank, secret, win } from "../race/engine";
+import { BY, D, N, O, R, S, TE, V, clamp, clock, doneLap, ended, hidden, lap, part, rank, roundN, secret, win } from "../race/engine";
 import * as real from "../race/real";
 import { GROUPS, SCR } from "../views";
 import { $, $$, dress } from "../views/parts";
@@ -260,7 +260,7 @@ export function slow() {
   set(
     clockB,
     "t",
-    w ? `Race ${v}` : end ? "Finished" : R.race ? `Lap ${l}` : R.knockout ? `Part ${part() + 1}` : clock(S.t),
+    w ? roundN(v) : end ? "Finished" : R.race ? `Lap ${l}` : R.knockout ? `Part ${part() + 1}` : clock(S.t),
   );
   set(
     clockS,

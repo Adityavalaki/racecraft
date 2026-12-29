@@ -35,7 +35,7 @@ import {
   type Place,
 } from "../race/engine";
 import type { Driver } from "../race/race";
-import { $, $$, TY } from "../views/parts";
+import { $, $$, TY, inPart } from "../views/parts";
 import { set, stage } from "./dom";
 import { round, seek } from "./dock";
 import { follow, stamp, wake } from "./page";
@@ -98,7 +98,7 @@ export function duel() {
                 : "No telemetry"
           : !R.race
             ? noTime(o)
-              ? "No time"
+              ? "No time" + inPart(o)
               : mss(o.best)
             : d.fin == 1
               ? `in ${clock(TE)}`
@@ -109,7 +109,7 @@ export function duel() {
     e.th.style.setProperty("--v", String(Math.round((T?.th ?? 0) / 7) * 7));
     e.br.style.setProperty("--v", T?.br ? "100" : "0");
     if (e.pick.value != c) e.pick.value = c;
-    set(e.small, "t", o.out ? "out" : noTime(o) ? "no time" : nth(o.i + 1));
+    set(e.small, "t", o.out ? "out" : noTime(o) && !(f && inPart(o)) ? "no time" : nth(o.i + 1));
     e.h2.style.setProperty("--t", d.gc);
     const a = age(o),
       t = tyre(o);

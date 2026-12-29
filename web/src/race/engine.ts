@@ -19,6 +19,8 @@ export interface Place {
   i: number;
   p: number;
   out: boolean;
+  /** the last part of a qualifying it was in, from 0 */
+  part: number;
   lap: number;
   gap: number | null;
   best: number | null;
@@ -109,11 +111,12 @@ export const part = (t = S.t) =>
 function byTime(t: number): Place[] {
   let field = D.filter(d => d.run),
     gone: Place[] = [];
-  const at = (d: Driver, best = Infinity, out = false): Place => ({
+  const at = (d: Driver, k: number, best = Infinity, out = false): Place => ({
     d,
     i: 0,
     p: prog(d, t),
     out,
+    part: k,
     lap: 0,
     gap: null,
     best: best < Infinity ? best : null,
@@ -130,15 +133,15 @@ function byTime(t: number): Place[] {
       time = (d: Driver) => b.get(d)!;
     field.sort((x, y) => time(x)[0] - time(y)[0] || time(x)[1] - time(y)[1]); // without a time they stay as they were
     if (!(t >= R.parts[k + 1])) {
-      const a = [...field.map(d => at(d, time(d)[0])), ...gone];
+      const a = [...field.map(d => at(d, k, time(d)[0])), ...gone];
       if (ended(t)) {
         a.sort((x, y) => x.d.fin - y.d.fin);
         for (const o of a) o.out = false;
       }
-      return [...a, ...D.filter(d => !d.run).map(d => at(d, Infinity, true))];
+      return [...a, ...D.filter(d => !d.run).map(d => at(d, 0, Infinity, true))];
     }
     const on = k ? 10 : Math.ceil((D.length + 10) / 2);
-    gone = [...field.slice(on).map(d => at(d, time(d)[0], true)), ...gone];
+    gone = [...field.slice(on).map(d => at(d, k, time(d)[0], true)), ...gone];
     field = field.slice(0, on);
   }
 }
@@ -150,6 +153,7 @@ export function order(t: number): Place[] {
           i: 0,
           p: prog(d, t),
           out: !d.run || t >= d.off,
+          part: 0,
           lap: 0,
           gap: null,
           best: null,
@@ -298,6 +302,12 @@ export const cond = (t: number) => {
 };
 
 /* ---------- words for numbers */
+/** Of this round of the season only the sprint has given points: the race of the weekend on screen is still to come. */
+export const sprinted = (round: number) =>
+  round == R.rounds.length &&
+  R.rounds[round - 1] == R.event.replace(" Grand Prix", "") &&
+  (R.live || R.session != "Race");
+export const roundN = (round: number) => (sprinted(round) ? "Sprint" : `Race ${round}`);
 export const mss = (s: number | null) =>
   s == null ? "none" : `${(s / 60) | 0}:${(s % 60).toFixed(3).padStart(6, "0")}`;
 export const clock = (s: number) =>
