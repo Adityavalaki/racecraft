@@ -35,6 +35,7 @@ in it is worth much less than one without.
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -48,6 +49,7 @@ LIVE_DIR = config.DATA_DIR / "live"
 # deciding the connection is dead rather than the track merely empty.
 SILENCE_TIMEOUT_S = 120
 RECONNECT_WAIT_S = 5
+CONNECT_TIMEOUT_S = 30
 # F1's words for a session that is over. "Finished" is not one of them: every part of a qualifying ends with it.
 OVER = {"Finalised", "Ends"}
 
@@ -93,6 +95,17 @@ def _until_over(client: type) -> type:
     """
     class UntilOver(client):
         over = closed = False
+
+        def _run(self):
+            # When the connection ends before F1's server has answered the greeting, the library does not say so,
+            # and FastF1 waits for the answer for ever.
+            limit = threading.Timer(CONNECT_TIMEOUT_S, self._on_close)
+            limit.daemon = True
+            limit.start()
+            try:
+                super()._run()
+            finally:
+                limit.cancel()
 
         def _on_message(self, msg):
             if self.over:
@@ -145,7 +158,8 @@ def watch() -> None:
             if not client.over:
                 wait = RECONNECT_WAIT_S                  # dropped, which it does about every two hours
             elif datetime.now(timezone.utc) > session.starts:
-                done = session
+                # Nothing recorded: what is over is the session before, and this one starts late.
+                done, wait = session if path.stat().st_size else None, 300
         except Exception:
             log.exception("live timing could not be recorded")
 

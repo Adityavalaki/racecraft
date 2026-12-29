@@ -50,8 +50,11 @@ def connections(path: Path) -> list[tuple[dict, list[str]]]:
                 parts.append(({}, []))
             connecting = told
             if told:
-                topic, text, _ = ast.literal_eval(line)
-                parts[-1][0][topic] = json.loads(text)
+                try:
+                    topic, text, _ = ast.literal_eval(line)
+                    parts[-1][0][topic] = json.loads(text)
+                except (SyntaxError, ValueError):
+                    pass                                     # glued to a line that a power cut tore
             else:
                 parts[-1][1].append(line)
     return parts

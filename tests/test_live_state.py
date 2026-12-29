@@ -168,6 +168,17 @@ def test_a_race_joined_late_has_its_earlier_laps_and_goes_on_counting(read):
     assert found["sessions"][["start_t", "joined_t"]].iloc[0].tolist() == [-400.0, 0.0], "the start was before the recording"
 
 
+def test_a_line_that_a_power_cut_tore_does_not_hide_the_rest(tmp_path):
+    """The app is started again and goes on writing in the same file, right behind the torn line."""
+    before, after = recording([-600.0], until=200), recording([400.0])
+    path = tmp_path / "live.txt"
+    for torn in (before[:-30], before[:-30] + "\0" * 30):
+        path.write_text(torn + after, encoding="utf-8")
+        (_, first), (state_now, second) = state.connections(path)
+        assert len(first) > 3 and len(second) > 30
+        assert "TimingData" in state_now, "only the topic behind the torn line is lost"
+
+
 def test_a_lost_connection_costs_the_laps_that_ended_in_it_and_no_more(read):
     """FastF1 alone closes the gap by pulling every later lap of the car forward, which makes it the leader."""
     _, laps = read([-600.0, 454.0])                   # lap 5 ends at 450.0, 452.5 and 455.0: car 4's in the hole

@@ -11,6 +11,7 @@ What cannot be checked here is the connection itself. That waits for Friday
 practice, which is what practice is for.
 """
 
+import time
 from datetime import datetime, timedelta, timezone
 
 import pandas as pd
@@ -212,6 +213,7 @@ def test_tables_are_re_read_once_the_recording_has_grown(live_dir, monkeypatch):
     live.tables()
     assert parses["count"] == 1, "a session that is over is not parsed again and again"
     path.write_text(RECORDING * 2, encoding="utf-8")
+    live._read_at = 0.0                         # long ago: a busy computer reads less often
     live.tables()
     assert parses["count"] == 2
 
@@ -393,6 +395,47 @@ def test_nothing_of_the_session_before_lands_in_a_recording(live_dir, monkeypatc
     client, text = _recorded(live_dir / "b.txt", monkeypatch, _Snapshot("Ends"),
                              ["Heartbeat", {}, "2026-09-26T09:00:00Z"])
     assert client.over and text == ""
+
+
+def test_a_connection_that_never_comes_is_given_up(live_dir, monkeypatch):
+    """FastF1 waits for it for ever, and then nothing more is recorded until the app is started again."""
+    class Silent(_Client):
+        def _run(self):
+            while not self._is_connected:
+                time.sleep(0.01)
+            raise ConnectionError("not connected")             # as the library does when it is to send something
+
+    monkeypatch.setattr("fastf1.livetiming.client.SignalRClient", Silent)
+    monkeypatch.setattr(recorder, "CONNECT_TIMEOUT_S", 0.05)
+    with pytest.raises(ConnectionError):
+        recorder._client(live_dir / "a.txt", 120, until_over=True)._run()
+
+
+def test_a_session_that_starts_late_is_recorded_all_the_same(live_dir, monkeypatch):
+    """At its scheduled start the feed can still show the end of the session before."""
+    told = [[_Snapshot("Finalised")],
+            [_Snapshot("Started"), ["SessionStatus", {"Status": "Finalised"}, "2026-09-26T13:05:00Z"]]]
+    waits = []
+
+    class Fake(_Client):
+        def start(self):
+            open(self.filename, self.filemode).close()
+            self.messages = told.pop(0)
+            super().start()
+
+    def sleep(seconds):
+        waits.append(seconds)
+        if len(waits) > 4:
+            raise KeyboardInterrupt                            # watch() goes on for as long as the app runs
+
+    starts = datetime.now(timezone.utc) - timedelta(minutes=1)
+    monkeypatch.setattr("fastf1.livetiming.client.SignalRClient", Fake)
+    monkeypatch.setattr(feed_module, "current_session", lambda **_: feed_module.LiveSession(2026, 17, "Race", starts))
+    monkeypatch.setattr(recorder.time, "sleep", sleep)
+    with pytest.raises(KeyboardInterrupt):
+        recorder.watch()
+    assert not told and waits == [10, 300, 300, 300, 300], "connected twice, and not again once it had the session"
+    assert "Started" in next(live_dir.glob("*.txt")).read_text()
 
 
 def test_the_clock_of_a_live_session_runs_to_the_last_message(live_dir):

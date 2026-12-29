@@ -34,6 +34,8 @@ SESSION_KEY = feed_module.SESSION_KEY
 # A lap takes over a minute; this is far finer than the data changes and far
 # coarser than the panels poll.
 REBUILD_INTERVAL_S = 10.0
+# F1's feed says something every few seconds. A recording that has been quiet for this long has stopped.
+QUIET_S = 120.0
 
 
 class NotLive(RuntimeError):
@@ -62,6 +64,7 @@ class LiveStore:
         interface re-attaches while it waits for data and after a restart, and
         each of those must not throw away a session that took seconds to build.
         """
+        newest = path is None
         path = path or recorder.latest_recording()
         if path is None:
             empty = recorder.recordings()
@@ -75,8 +78,11 @@ class LiveStore:
                           "cannot be matched to one. Pass year, round and session.")
         with self._lock:
             held = self._feed
-            if held is not None and _same_file(held.path, path) and held.session == live_session:
-                return held
+            if held is not None and held.session == live_session:
+                # Two recorders can be at work on one session, the app's and one from the command line. The newest file
+                # is then now one, now the other, and each change would read a whole recording again.
+                if _same_file(held.path, path) or newest and _written_lately(held.path):
+                    return held
             self._feed = feed_module.Feed(path=path, session=live_session)
             self._session = None
             self._built_at = 0.0
@@ -155,6 +161,13 @@ class LiveStore:
 
 def _same_file(a: Path, b: Path) -> bool:
     return Path(a).resolve() == Path(b).resolve()
+
+
+def _written_lately(path: Path) -> bool:
+    try:
+        return time.time() - path.stat().st_mtime < QUIET_S
+    except OSError:
+        return False
 
 
 store = LiveStore()

@@ -14,6 +14,9 @@ Three of those states matter and none of them is an error:
 * a session with no completed laps, because the lights have not gone out.
 """
 
+import os
+import time
+
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
@@ -181,6 +184,18 @@ def test_attaching_to_a_different_recording_starts_again(store, monkeypatch):
     assert feed.path == other
     assert store._built_at == 0.0
     assert store.session() is not before
+
+
+def test_two_recordings_of_one_session_do_not_take_turns(store, monkeypatch):
+    """The app records, and so can the command line. The newest file is now one, now the other."""
+    feed = _attach(store, monkeypatch)
+    other = recorder.LIVE_DIR / "from-the-command-line.txt"
+    other.write_text("['Heartbeat', {}, '2026-09-26T12:00:00.000Z']\n", encoding="utf-8")
+    long_ago = time.time() - 600
+    os.utime(feed.path, (time.time() - 5,) * 2)
+    assert store.attach() is feed
+    os.utime(feed.path, (long_ago, long_ago))
+    assert store.attach().path == other, "the one it was reading has stopped"
 
 
 def test_attaching_the_same_recording_as_another_session_starts_again(store, monkeypatch):
