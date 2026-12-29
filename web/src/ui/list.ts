@@ -32,11 +32,14 @@ import { P, VIEW, bare, drv, early, first, form } from "./view";
 let TB: Record<string, { b: HTMLButtonElement; i?: number }> = {};
 /** The drivers in the order of the list. */
 export let LIST: Driver[] = [];
-/** Another session has other names. */
+let names = "";
+/** Another session has other names. The same names stay as they are, with the pointer or the keys on them. */
 export function fresh() {
-  tower.innerHTML = D.map(
+  const all = D.map(
     d => `<li><button data-c="${d.c}" title="${d.name}, ${d.team}. Right click to compare"></button></li>`,
   ).join("");
+  if (all == names) return;
+  tower.innerHTML = names = all;
   TB = Object.fromEntries($$<HTMLButtonElement>("button", tower).map(b => [b.dataset.c, { b }]));
 }
 

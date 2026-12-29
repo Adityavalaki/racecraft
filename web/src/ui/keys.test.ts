@@ -5,6 +5,9 @@ import { car } from "../testing/replay";
 import { R, S, V } from "../race/engine";
 import { $, $$ } from "../views/parts";
 import { MOM, play } from "./dock";
+import { app } from "./dom";
+import { go } from "./page";
+import { controls } from "./panel";
 import "./keys";
 import "./find";
 
@@ -69,6 +72,36 @@ test("keys are left alone where somebody types or chooses, and with Ctrl or Alt"
   expect(press("Space")).toBe(false);
   $<HTMLDialogElement>("#set")!.close();
   expect(S.on).toBe(false);
+});
+
+test("a choice made with the keys keeps them, one made with the mouse gives them back to the replay", async () => {
+  await show([car("AAA", 1, 100, 5), car("BBB", 2, 101, 5), car("CCC", 3, 102, 5)]);
+  go("driver");
+  app.dataset.mode = "both"; // as with a graphics card
+  controls();
+  const list = () => $<HTMLSelectElement>(".ct select")!,
+    choose = (v: number) => {
+      list().focus();
+      list().value = String(v);
+      list().dispatchEvent(new Event("change", { bubbles: true }));
+      return [S.sel, document.activeElement == list()];
+    };
+  press("ArrowDown", {}, list());
+  expect(choose(1)).toEqual(["BBB", true]);
+  expect(choose(2)).toEqual(["CCC", true]);
+  dispatchEvent(new Event("pointerdown"));
+  expect(choose(0)).toEqual(["AAA", false]);
+});
+
+test("the list of drivers keeps the keys when a live race grows", async () => {
+  const live = (laps: number) =>
+    show([car("AAA", 1, 100, laps), car("BBB", 2, 101, laps)], { session_key: "live", laps: 50 });
+  await live(2);
+  $("#tower [data-c=BBB]")!.focus();
+  await live(3);
+  expect(document.activeElement).toBe($("#tower [data-c=BBB]"));
+  await show([car("AAA", 1, 100, 3), car("CCC", 2, 101, 3)]);
+  expect($$("#tower [data-c]").map(b => b.dataset.c)).toEqual(["AAA", "CCC"]);
 });
 
 test("the search finds a driver, a view or a lap, by any words and in any order", async () => {

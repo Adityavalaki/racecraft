@@ -63,7 +63,8 @@ let mouse = false;
 addEventListener("pointerdown", () => (mouse = true), true);
 document.addEventListener("change", e => {
   const t = e.target as HTMLElement;
-  if (mouse && t.matches("select") && !t.closest("dialog")) t.blur();
+  // the choices may have been written anew already, and then the new one has the focus
+  if (mouse && t.matches("select") && !t.closest("dialog")) (document.activeElement as HTMLElement | null)?.blur();
 }); // after a choice with the mouse the arrows belong to the replay again
 addEventListener("keydown", e => {
   mouse = false;

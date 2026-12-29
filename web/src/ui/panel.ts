@@ -30,7 +30,10 @@ export function controls() {
   const m = app.dataset.mode,
     c = VIEW[S.cur].cam,
     replay = S.cur == "replay",
-    on = m == "model" && c ? ctl(S.cur, S.cur == "timing" && innerWidth < 1720 ? [0] : c) : "";
+    on = m == "model" && c ? ctl(S.cur, S.cur == "timing" && innerWidth < 1720 ? [0] : c) : "",
+    was = document.activeElement as HTMLElement | null,
+    // every choice is written anew here, so the one under the keys is found again by what it is about
+    { ck, ci, cv } = was?.dataset ?? {};
   forgetScale();
   $(".ct", sheet)!.innerHTML = m == "both" || (m == "figures" && !replay) ? ctl(fk()) : "";
   $("#cam")!.innerHTML = !replay
@@ -49,6 +52,7 @@ export function controls() {
     b.setAttribute("aria-pressed", String(b.dataset.l == (P.four ? "four" : m)));
     b.hidden = !!without() && /model|both/.test(b.dataset.l!); // it has no picture here
   }
+  if (ck && !was!.isConnected) $(`[data-ck="${ck}"][data-ci="${ci}"]${cv ? `[data-cv="${cv}"]` : ""}`)?.focus();
 }
 /** A choice was made; live: a slider is still moving. */
 export function choose(k: string, i: number, v: number, live = false) {
