@@ -188,6 +188,9 @@ Windows will probably say *"Windows protected your PC"*, because the app is not 
 signed with a paid certificate. Choose **More info**, then **Run anyway**. The source
 is public if you would rather check it first.
 
+To be sure that the file is the real one, compare its SHA-256 with the one that GitHub
+shows beside it on the release page. In PowerShell: `Get-FileHash Racecraft-windows-x64.zip`.
+
 **First run.** The app holds no race data until you open it. It asks how much you
 want and fetches it from free public sources, newest race first, so you can start
 watching while the rest arrives:
@@ -214,6 +217,11 @@ system from the source code: see [For developers](#for-developers).
 
 **Where is my data kept, and how do I remove it?** Race data, caches and logs are in
 `%LOCALAPPDATA%\Racecraft`. To uninstall, delete the folder you unzipped and that one.
+
+**How do I get a newer version?** The app does not look for one and does not tell you.
+On the [release page](https://github.com/Adityavalaki/racecraft/releases/latest) you see
+the newest; with **Watch**, **Custom**, **Releases**, GitHub writes to you. Unzip the new
+one to a new folder and delete the old folder. Your race data stays, as it is kept elsewhere.
 
 **Why do the predictions sometimes miss badly?** First-lap crashes, rain and team
 orders are not predictable from Friday and Saturday, and the app does not pretend
@@ -255,8 +263,15 @@ nothing about you anywhere.
 
 To get its data, the app asks the public servers listed under
 [Data, credits and trademarks](#data-credits-and-trademarks), and like any website they
-see your IP address. While a session is on, it also stays connected to F1's timing
-stream at livetiming.formula1.com, from 20 minutes before the start until the end.
+see your IP address. FastF1 also asks three others: raw.githubusercontent.com for the
+season's calendar, api.multiviewer.app for the corners of a circuit, and its own copy of
+F1's archive, livetiming-mirror.fastf1.dev, when F1's does not answer. While a session is
+on, the app also stays connected to F1's timing stream at livetiming.formula1.com, from
+20 minutes before the start until the end.
+
+If you pass race data on to somebody, pass on the `lake` folder only. The folder
+`fastf1_cache` beside it can hold code that runs when it is read, so never take one from
+somebody else.
 
 The app runs a small server that only your own computer can reach. It listens on
 127.0.0.1 only, answers only to this computer's own names, refuses changes sent from

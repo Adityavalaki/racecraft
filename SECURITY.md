@@ -13,8 +13,9 @@ report is credited to you if you wish once the fix is out.
 
 ## Supported versions
 
-Only the latest commit on `main` is supported. Racecraft has no releases on other
-branches.
+The newest release and the latest commit on `main`. The app does not update itself and
+does not say when there is a new version: GitHub can tell you (**Watch**, **Custom**,
+**Releases**).
 
 ## What Racecraft is built to protect
 
@@ -29,7 +30,10 @@ keeps only public timing data. The local server is designed for one computer:
   anti-sniffing headers, and the page loads nothing from other sites;
 - session keys are checked before they reach a query, and live recordings must sit
   in the live folder;
-- the API's documentation pages are switched off.
+- the API's documentation pages are switched off;
+- race data is stored as Parquet and saved answers as JSON, which carry no code. FastF1's
+  download cache (`fastf1_cache` in the data folder) is made of Python pickles, which do:
+  never use one from somebody else.
 
 Of most interest are ways around these: reaching the server from another device or
 website when it was not opened up on purpose, reading or writing files outside the

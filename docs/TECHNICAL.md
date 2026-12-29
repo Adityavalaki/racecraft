@@ -490,7 +490,7 @@ needs it is opened, so a replay never pays for a fit nobody looked at.
 
 The app records by itself (`recorder.watch`): every five minutes a thread looks at the
 schedule, connects 20 minutes before a session starts and stays until F1 calls it
-over. Without the app:
+over. Without the app (while it is open there is no need, both would record the same session):
 
 ```powershell
 .venv\Scripts\racecraft-live record --name baku-2026     # leave running from FP1
