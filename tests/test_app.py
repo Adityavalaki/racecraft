@@ -11,8 +11,10 @@ logon watcher. Those are tested here. `webview` is never imported.
 import json
 import os
 import socket
+import sys
 import threading
 import time
+import types
 
 import pytest
 
@@ -191,8 +193,33 @@ def test_partial_or_unreadable_lock_text_means_nobody_is_known(tmp_path, text):
     assert instance.running(path) is None
 
 
-def test_asking_a_running_app_to_come_forward_reaches_its_focus_route():
+def test_a_lock_file_that_names_another_program_does_not_stop_the_start(monkeypatch, tmp_path):
+    """After a power cut the number in the file can belong to something else, and the double-click did nothing."""
+    from racecraft.api import app as api
+    from racecraft.app import main
+
+    class Reached(Exception):
+        pass
+
+    def claim(port):
+        raise Reached
+
+    (tmp_path / "index.html").touch()
+    monkeypatch.setattr(api, "WEB_DIST", tmp_path)
+    monkeypatch.setattr(main, "setup_logging", lambda: tmp_path / "app.log")
+    monkeypatch.setitem(sys.modules, "webview", types.ModuleType("webview"))
+    monkeypatch.setattr(instance, "running", lambda: (os.getpid(), _free_port()))      # alive, but it does not answer
+    monkeypatch.setattr(instance, "claim_when_free", claim)
+    with pytest.raises(Reached):
+        main.run_app()
+
+
+def test_asking_a_running_app_to_come_forward_reaches_its_focus_route(monkeypatch):
+    """Also where Windows has a proxy for every address: this computer is not asked through it."""
     from fastapi import FastAPI
+
+    monkeypatch.setenv("HTTP_PROXY", f"http://127.0.0.1:{_free_port()}")               # nobody there
+    monkeypatch.delenv("NO_PROXY", raising=False)
 
     focused = []
     app = FastAPI()
@@ -214,6 +241,13 @@ def test_asking_a_port_nobody_answers_on_is_a_no_not_a_crash():
     port = sock.getsockname()[1]
     sock.close()
     assert instance.ask_to_focus(port, timeout=1) is False
+
+
+def test_another_program_on_that_port_is_a_no_as_well():
+    with server.bound_socket() as sock:
+        sock.listen()
+        threading.Thread(target=lambda: sock.accept()[0].sendall(b"this is not the web\n"), daemon=True).start()
+        assert instance.ask_to_focus(sock.getsockname()[1], timeout=2) is False
 
 
 # ------------------------------------------------------------- sync while open

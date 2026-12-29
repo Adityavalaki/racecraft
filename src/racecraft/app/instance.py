@@ -15,6 +15,7 @@ is what decides who runs.
 
 from __future__ import annotations
 
+import http.client
 import json
 import logging
 import os
@@ -26,6 +27,10 @@ from racecraft import config, locking
 from racecraft.ingest.cli import process_alive
 
 log = logging.getLogger(__name__)
+
+
+# Windows can name a proxy for every address, this computer's own included, and urllib would ask that one.
+local = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 def lock_path() -> Path:
@@ -117,8 +122,8 @@ def ask_to_focus(port: int, timeout: float = 3.0, pid: int | None = None) -> boo
         allow_focus(pid)
     request = urllib.request.Request(f"http://127.0.0.1:{port}/api/app/focus", method="POST", data=b"")
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with local.open(request, timeout=timeout) as response:
             return response.status == 200
-    except OSError as error:
+    except (OSError, http.client.HTTPException) as error:            # nobody there, or another program on that port
         log.info("the running app did not answer a focus request: %s", error)
         return False

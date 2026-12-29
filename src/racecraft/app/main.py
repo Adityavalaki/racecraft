@@ -31,7 +31,6 @@ import os
 import sys
 import threading
 import time
-import urllib.request
 from datetime import datetime
 from pathlib import Path
 
@@ -132,7 +131,7 @@ def wait_until_ready(url: str, timeout_s: float = READY_TIMEOUT_S) -> bool:
     deadline = time.monotonic() + timeout_s
     while time.monotonic() < deadline:
         try:
-            with urllib.request.urlopen(url + "api/sync", timeout=2) as response:
+            with instance.local.open(url + "api/sync", timeout=2) as response:
                 if response.status == 200:
                     return True
         except OSError:
@@ -186,8 +185,9 @@ def run_app() -> int:
     if held is not None:
         pid, port = held
         log.info("already running on port %d; bringing it to the front", port)
-        instance.ask_to_focus(port, pid=pid)
-        return 0
+        if instance.ask_to_focus(port, pid=pid):
+            return 0
+        # After a power cut the file can name a process that is now another program. The lock knows.
 
     try:
         import webview
