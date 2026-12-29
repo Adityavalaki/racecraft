@@ -175,6 +175,18 @@ describe("who is where", () => {
     expect(at(290)).toEqual([["AAA", false], ["CCC", false], ["BBB", false]]);                // it was there then
   });
 
+  it("lets nobody finish a live lap before the feed does: behind a safety car it takes far longer than usual", () => {
+    const at = (end: number) => {
+      E.take(build(replay([
+        car("AAA", 1, 100, 6), car("BBB", 2, 101, 6), car("CCC", 3, 100, 3),
+      ], { session_key: "live", laps: 50, end })));
+      return E.order(end).map((o) => [o.d.c, Math.floor(o.p), o.out]);
+    };
+    const all = [["AAA", 6, false], ["BBB", 6, false], ["CCC", 4, true]];
+    expect(at(690)).toEqual(all);
+    expect(at(790)).toEqual(all);                                                             // three minutes on this lap
+  });
+
   it("does not let a car lead with a lap that it never finished", () => {
     const field = [car("AAA", 1, 90, 5, { end: [110, 200, 290, 380, 470], start: [0, 110, 200, 290, 380] }),
       car("BBB", 2, 90, 5, { end: [112, 202, 292, 382, 472], start: [0, 112, 202, 292, 382] })];

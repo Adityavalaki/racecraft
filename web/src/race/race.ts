@@ -162,6 +162,7 @@ function ends(
   each: (lap: number) => number,
   cut: Lines,
   round: number,
+  now: number,
 ) {
   const known = d.end.slice(0, laps).map((v, i) => v ?? d.start[i + 1] ?? null),
     T = [from];
@@ -178,6 +179,7 @@ function ends(
           : far > 0.02 && d.stopped != null
             ? T[i] + (d.stopped - T[i]) / Math.min(1, far)
             : T[i] + (a == null ? usual : b == null ? a + usual * (1 - cut[1]) : a + b + usual * (1 - cut[2]));
+      if (more && i == known.length - 1) v = Math.max(v, now); // it is not over yet, however long it takes
     }
     T.push(Math.max(T[i] + 0.1, v)); // time only runs forward, whatever the feed says
   });
@@ -226,6 +228,9 @@ export function build(a: Replay): Race {
       middle(a.drivers.flatMap(d => (d.start[l] != null && d.end[l] != null ? [d.end[l] - d.start[l]] : []))),
     ),
     each = (l: number) => (race && field[l]) || usual,
+    news = Math.max(0, ...a.drivers.flatMap(d => d.end.filter(v => v != null))), // when a car last crossed the line
+    // before the result is there: the others have crossed the line for two and a half laps, and this one has not
+    gone = (last: number) => race && news - last > 2.5 * usual,
     low = Math.min(...a.track.z),
     seen = new Set<string>();
   const cars = a.drivers.map(d => {
@@ -236,7 +241,16 @@ export function build(a: Replay): Race {
       // a live car is on a lap nobody knows more of yet, unless it stands in its garage
       more = !done && run && (race ? d.end.length < laps : !runs.length || runs[runs.length - 1][1] > a.end - 1),
       T = home(
-        ends(race ? 0 : (d.start[0] ?? 0), d, run ? laps : 0, more, each, cut, a.track.length_m || Infinity),
+        ends(
+          race ? 0 : (d.start[0] ?? 0),
+          d,
+          run ? laps : 0,
+          more,
+          each,
+          cut,
+          a.track.length_m || Infinity,
+          gone(d.end[real - 1] ?? 0) ? 0 : a.end + 1,
+        ),
         runs,
       ), // no lap for a car that never left
       good = d.time.flatMap((v, i): [number, number][] =>
@@ -311,12 +325,10 @@ export function build(a: Replay): Race {
   });
   const going = cars.filter(q => q.run),
     LEAD = Array.from({ length: laps + 1 }, (_, l) => Math.min(...going.filter(q => q.real >= l).map(q => q.T[l]))),
-    TE = race && done ? LEAD[laps] : a.end,
-    news = Math.max(...going.map(q => q.T[q.real])); // when a car last crossed the line
+    TE = race && done ? LEAD[laps] : a.end;
   cars.forEach(({ run, real, T, d: { stopped } }, i) => {
     const d = drv[i],
-      // before the result is there: the others have crossed the line for two and a half laps, and this one has not
-      out = done ? T[d.last] < TE - 1 && !/^(finished|lapped)$/i.test(d.st) : news - T[real] > 2.5 * usual;
+      out = done ? T[d.last] < TE - 1 && !/^(finished|lapped)$/i.test(d.st) : gone(T[real]);
     if (!race || !run || !out) return;
     d.out = true;
     d.off = Math.max(T[d.last - 1], Math.min(T[d.last], stopped ?? Infinity));
