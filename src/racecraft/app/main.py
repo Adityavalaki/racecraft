@@ -24,6 +24,7 @@ vanishing.
 from __future__ import annotations
 
 import argparse
+import faulthandler
 import html
 import logging
 import os
@@ -106,6 +107,8 @@ def setup_logging() -> Path:
     root = logging.getLogger()
     root.setLevel(logging.INFO)
     root.addHandler(handler)
+    # A crash inside a library ends the program without a word in the log. This writes down where every thread was.
+    faulthandler.enable((folder / "crash.txt").open("a"))
     return path
 
 

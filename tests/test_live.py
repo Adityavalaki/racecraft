@@ -279,6 +279,20 @@ def test_the_session_now_is_the_nearest_one_within_the_window(monkeypatch):
     assert quiet is None
 
 
+def test_fastf1s_cache_is_opened_once(monkeypatch, tmp_path):
+    """Opening it again throws away the one that is there, and the whole app ended when another thread was using it."""
+    import fastf1
+
+    opened = []
+    monkeypatch.setattr(config, "FASTF1_CACHE_DIR", tmp_path / "cache")
+    monkeypatch.setattr(fastf1.Cache, "_CACHE_DIR", None)
+    monkeypatch.setattr(fastf1.Cache, "enable_cache", lambda folder: (
+        opened.append(folder), setattr(fastf1.Cache, "_CACHE_DIR", folder)))
+    for _ in range(3):
+        feed_module._use_project_cache()
+    assert opened == [str(tmp_path / "cache")]
+
+
 def test_a_live_session_is_always_the_same_key(monkeypatch):
     """Every panel reads one session key, so live never collides with the lake."""
     assert feed_module.LiveSession(2026, 17, "Race").key == "live"

@@ -30,6 +30,7 @@ import pandas as pd
 from racecraft import config
 from racecraft.ingest import cli, season_results, topup
 from racecraft.ingest.fastf1_source import LOCKED
+from racecraft.live.feed import _use_project_cache
 from racecraft.store import lake
 
 LOCKED_DETAIL = f"not published yet: no free source has it, and {LOCKED}"
@@ -163,8 +164,7 @@ class Syncer:
     def _run(self, what: int | str, telemetry: bool) -> None:
         wrote = 0
         try:
-            config.FASTF1_CACHE_DIR.mkdir(parents=True, exist_ok=True)
-            fastf1.Cache.enable_cache(str(config.FASTF1_CACHE_DIR))
+            _use_project_cache()
             names, items = plan(what)
             for item in items:
                 if lake.is_ingested(item.season, item.round, item.ident):

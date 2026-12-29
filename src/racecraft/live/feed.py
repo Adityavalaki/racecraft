@@ -50,22 +50,32 @@ class NotRecording(RuntimeError):
     """No recording to read, or nothing in it yet."""
 
 
+_switching = threading.Lock()
+
+
 def _use_project_cache() -> None:
     """
-    Point FastF1 at the project's cache rather than a temporary folder.
+    Point FastF1 at the project's cache rather than a temporary folder, once.
 
     Live mode still asks FastF1 for the schedule and the event's identity, and
     without this those requests land in the system temp directory, so they are
     re-fetched on a machine that already has them and lost on reboot — during a
     race weekend, which is exactly when the network is least worth relying on.
+
+    Once, because switching it on again throws the open cache away. If another
+    thread is asking it something at that moment, the whole program ends without
+    a word (BUG-029).
     """
     import fastf1
 
-    config.FASTF1_CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    try:
-        fastf1.Cache.enable_cache(str(config.FASTF1_CACHE_DIR))
-    except Exception:                       # already enabled, or unwritable
-        log.debug("could not enable the project cache", exc_info=True)
+    with _switching:
+        if fastf1.Cache._CACHE_DIR == str(config.FASTF1_CACHE_DIR):
+            return
+        config.FASTF1_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        try:
+            fastf1.Cache.enable_cache(str(config.FASTF1_CACHE_DIR))
+        except Exception:                   # unwritable
+            log.debug("could not enable the project cache", exc_info=True)
 
 
 @dataclass
