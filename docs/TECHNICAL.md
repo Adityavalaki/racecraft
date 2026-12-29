@@ -488,6 +488,10 @@ needs it is opened, so a replay never pays for a fit nobody looked at.
 
 ## Live timing
 
+The app records by itself (`recorder.watch`): every five minutes a thread looks at the
+schedule, connects 20 minutes before a session starts and stays until F1 calls it
+over. Without the app:
+
 ```powershell
 .venv\Scripts\racecraft-live record --name baku-2026     # leave running from FP1
 .venv\Scripts\racecraft-live status                      # what has been recorded
@@ -525,29 +529,41 @@ it goes through the same `ingest.fastf1_source.extract` and comes out as the sam
 tables. That is what makes live a data-source swap rather than a second
 application, and it is the reason the session clock was built the way it was.
 
-Start recording before the session you care about. The feed carries no history,
-so whatever happened before the recorder started is gone; the recording appends
-across reconnections, and the connection drops after about two hours, which is
-handled rather than treated as the end.
+### Joining late, and a lost connection
 
-**Not yet carried live:** car telemetry and positions, so no track map. They are
-the overwhelming majority of the feed's volume and the least of its strategy
-value — a race is 1.4 million position samples against a few thousand lap rows.
-The timing side is what the tower, the trace, the tyre model and the strategy
-board read.
+On connecting, the feed says once how everything stands; after that it only sends
+what changes. The state's lines carry no time, and FastF1 skips lines without one,
+so FastF1 alone cannot read a recording that begins in the middle of a session.
+`state.py` puts the state back: before FastF1 works (tyres, the stint that is on,
+flags, the start) and after it (the laps before joining, the grid).
+
+F1 does not say when each car ended each of those earlier laps. In a race the
+state holds when the *leader* began every lap and how far behind each car is now,
+which gives a fair guess: on the 2026 Abu Dhabi race, joined in lap 22, 5 seconds
+off on average, 20 at most. In practice those laps have no time.
+
+Every connection is read on its own and the parts are joined. FastF1 takes a car's
+laps to follow each other without a gap, so one lap lost during a reconnection
+pulled all later ones a lap too early.
+
+One trap in the counting: `NumberOfLaps` is the laps *finished* in a race and the
+laps *begun* in practice.
+
+**Not carried without an F1 TV sign-in:** positions, speed and pedals. The page
+draws the circuit from the nearest earlier session at the same place and moves
+each car by its lap and sector times.
 
 ### Watching it
 
-```powershell
-.venv\Scripts\racecraft-live record --name baku-2026    # one terminal
-.venv\Scripts\racecraft-serve                           # another
-```
+The page asks `/api/live` every 30 seconds whether a session is on and offers it
+once it can be read. It then reads the session again every ten seconds and keeps
+its clock 12 to 45 seconds behind the newest news, as long as the news take, so
+that the cars never run into the end of what is known. Dragging the bar or pausing
+stops that, and **Go live** resumes it. After 90 seconds without news the button
+says **Waiting**.
 
-Open the interface and `LIVE` is at the top of the session dropdown, selected by
-default — a recording exists only because someone started it, which is as clear
-a statement of intent as an interface is going to get. An empty recording is not
-offered: a recorder started before a session sits connected and writes nothing,
-and listing that would hand back an error when clicked.
+A session nobody has driven in yet answers 409 rather than 404, because the
+difference decides whether the page should ask again.
 
 On race day the strategy views work off the weekend's own sessions: the sets
 each car has left come from practice and qualifying, already in the lake, and
@@ -555,16 +571,11 @@ the grid from the qualifying result, since the race has no classification until
 it ends. Penalties are not applied to that grid, and the panel says so. Live
 answers are never cached — the race changes underneath them.
 
-Live is a session key, not a second set of endpoints. `/api/sessions/live/state`,
-`/laps` and `/insight` all work, so the timing tower, the race trace, the tyre
-model and the strategy board need no live code path at all. The only part of the
-server that knows live exists is `api/live_store.py`.
-
-The clock follows the newest lap. Scrubbing back stops it following — someone
-looking at lap 12 should not be yanked to lap 40 a second later — and **Go live**
-resumes. A session that is not ready answers 409 rather than 404, because the
-difference decides whether the interface should retry, and in the opening
-minutes of a session it always should.
+Live is a session key, not a second set of endpoints: `/api/sessions/live/replay`,
+`/insight`, `/pit-windows` and `/tyre-sets` answer as they do for a recorded race.
+The season's questions (standings, title odds, pit crews) are asked about the
+newest session in the lake instead. The part of the server that knows live exists
+is `api/live_store.py`.
 
 One asymmetry worth stating: a finished race is scored against a model that
 never saw it, and the strategy panel says `held out`. A race in progress is

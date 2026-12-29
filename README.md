@@ -219,10 +219,13 @@ system from the source code: see [For developers](#for-developers).
 orders are not predictable from Friday and Saturday, and the app does not pretend
 they are. Its percentages already include that chance.
 
-**Can I watch a session live?** Not from the download yet. Following a session live
-needs the live recorder, which runs from the source code (see
-[For developers](#for-developers)). Every session appears in the app once it has been
-fetched, usually within a few hours of it ending.
+**Can I watch a session live?** Yes, the timing. While a session is on, the app follows
+F1's own free timing stream and offers it with a button: order, gaps, lap and sector
+times, tyres, stops, flags and race control, usually 15 to 20 seconds behind. You can join
+in the middle. F1 sends positions, speed and pedals only to F1 TV subscribers, so the
+cars on the live map move by their lap times. The app has to be open, and this part has
+only been tested on recordings so far. The full session, with positions, usually arrives
+within a few hours of it ending.
 
 **I found a wrong number.** Please
 [open an issue](https://github.com/Adityavalaki/racecraft/issues) with the session and
@@ -249,6 +252,11 @@ the screen. Data errors are usually easy to check.
 Racecraft has **no accounts, passwords or API keys**, and stores **no personal
 data**: everything it keeps is public timing data, on your own disk. It sends
 nothing about you anywhere.
+
+To get its data, the app asks the public servers listed under
+[Data, credits and trademarks](#data-credits-and-trademarks), and like any website they
+see your IP address. While a session is on, it also stays connected to F1's timing
+stream at livetiming.formula1.com, from 20 minutes before the start until the end.
 
 The app runs a small server that only your own computer can reach. It listens on
 127.0.0.1 only, answers only to this computer's own names, refuses changes sent from
@@ -350,8 +358,8 @@ resumes. Always pass `--prune-cache`, or the download cache grows by gigabytes.
 Session keys look like `2025_04_R`: season, round, session (`FP1`, `FP2`, `FP3`,
 `SQ`, `S`, `Q`, `R`).
 
-Live: start `racecraft-live record --name my-race` before the session and leave it
-running, then pick LIVE in the session list.
+Live: the app records by itself while a session is on, into `data/live`.
+`racecraft-live record --name my-race` does the same without the app.
 
 </details>
 
