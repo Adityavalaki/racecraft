@@ -69,6 +69,7 @@ DRS_SHARE = 0.10
 # F1 publishes no position for the safety car. It is drawn where it usually is,
 # a short way up the road from the leader, along the outline.
 SAFETY_CAR_LEAD_M = 500.0
+LIVE_OUT_S = 300.0                # a live car that far behind the last one over the line is out
 POSITION_UNITS_PER_M = 10.0      # FastF1's X/Y are tenths of a metre
 SAFETY_CAR_STATUS = "4"
 
@@ -95,6 +96,8 @@ class Channel:
 
 
 class SessionData:
+    live = False                 # still going on: built from a recording, not from the lake
+
     def __init__(self, session_key: str, con=None):
         # Every query below puts the key straight into SQL, and DuckDB can read
         # and write files: anything but a plain code is refused here.
@@ -171,6 +174,7 @@ class SessionData:
         """
         self = cls.__new__(cls)
         self.session_key = session_key
+        self.live = True
 
         sessions = tables.get("sessions")
         if sessions is None or sessions.empty:
@@ -381,6 +385,8 @@ class SessionData:
                 **{name: _round(values[0], 1) for name, values in telemetry.items()},
             }
         state = classification.as_dict()
+        if self.live:
+            self._still_racing(state["drivers"], t)
         overtake = self.overtake_enabled_at(t)
         for row in state["drivers"]:
             against = penalties.get(int(row["driver_number"]))
@@ -397,6 +403,16 @@ class SessionData:
             "safety_car": self.safety_car_at(cars.get(leader)) if (
                 track_status and track_status["status"] == SAFETY_CAR_STATUS) else None,
         }
+
+    def _still_racing(self, rows: list[dict], t: float) -> None:
+        """
+        Live, the last lap known of a car is always behind it, which in a finished session means that it is out.
+        Here a car is out when it has not crossed the line for LIVE_OUT_S more than the last car that did.
+        """
+        ends = self.laps[self.laps["lap_end_t"] <= t].groupby("driver_number")["lap_end_t"].max()
+        for row in rows:
+            if row["status"] == "out" and ends.get(row["driver_number"], -np.inf) > ends.max() - LIVE_OUT_S:
+                row["status"] = "racing"
 
     def _nearest_outline_index(self, xy: np.ndarray) -> np.ndarray:
         """For each (x, y), the index of the closest outline point (the closing duplicate left out)."""

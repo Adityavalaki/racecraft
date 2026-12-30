@@ -51,10 +51,6 @@ def for_session(session_key: str, t: float, live=None) -> dict:
     pit_loss, pit_spread = float(pit["seconds"]), float(pit.get("spread_s") or 0.0)
 
     state = data.state(t)
-    if live:                    # the last lap known of a car is always behind it here, which otherwise means that it is out
-        for row in state["drivers"]:
-            if row.get("status") == "out" and row.get("laps_completed"):
-                row["status"] = "racing"
     total = int(model.get("total_laps") or data.meta.get("total_laps") or 0)
     used = _compounds_run(data.laps, t)
     laps = data.laps.assign(stop=data.laps["is_pit_in_lap"].eq(True)) if len(data.laps) else data.laps

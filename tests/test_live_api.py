@@ -108,6 +108,19 @@ def test_drivers_come_from_the_laps_when_nobody_has_finished():
     assert names["VER"]["team_color"] == "3671C6", "a classification should be preferred to the laps"
 
 
+def test_live_cars_are_racing_at_the_newest_second_and_a_stopped_one_is_out():
+    """Every lap known of a car is over there, which in a finished session means that it is out (BUG-047)."""
+    tables = _live_tables(laps=8)
+    laps = tables["laps"]
+    tables["laps"] = laps[(laps["driver"] == "VER") | (laps["lap_number"] <= 7)]
+    live = session_store.SessionData.from_tables(tables, "live")
+    assert {d["abbreviation"]: d["status"] for d in live.state(live.t_end)["drivers"]} == {"VER": "racing", "NOR": "racing"}
+
+    tables["laps"] = laps[(laps["driver"] == "VER") | (laps["lap_number"] <= 3)]
+    live = session_store.SessionData.from_tables(tables, "live")
+    assert {d["abbreviation"]: d["status"] for d in live.state(live.t_end)["drivers"]} == {"VER": "racing", "NOR": "out"}
+
+
 def test_a_session_before_the_lights_go_out_is_not_an_error():
     """Zero completed laps is the first two minutes of every session."""
     tables = _live_tables()
