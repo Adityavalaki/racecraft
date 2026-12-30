@@ -34,7 +34,8 @@ Vitest 4 require); `node --version` says which you have.
 Then double-click **Racecraft** on the Desktop. One process does everything:
 
 - **Its own window.** pywebview on the Edge engine (WebView2, which Windows 11
-  ships), 1440×900. Links out (the Pirelli sources) open in the default browser.
+  ships), 1440×900. It opens first and says that it is starting; the libraries load
+  behind it (BUG-053). Links out (the Pirelli sources) open in the default browser.
 - **Its own port.** The API is served on `127.0.0.1` at port 47621, so that what the
   page remembers survives a restart, or at one the system picks when that is taken.
 - **The race first.** The newest race is on the screen before anything else is worked
