@@ -16,8 +16,9 @@ const ctl = (k: string, only?: number[]) =>
   SCR[k].k
     .map((q, i) => {
       if (!q || (only && !only.includes(i)) || (q.race && !R?.race)) return "";
-      const v = q.get ? q.get() : V[k][i],
-        l = typeof q.l == "function" ? q.l(v) : q.l,
+      const v = q.now ? q.now() : q.get ? q.get() : V[k][i];
+      if (v == null) return "";
+      const l = typeof q.l == "function" ? q.l(v) : q.l,
         a = `data-ck="${k}" data-ci="${i}"`;
       if (q.words)
         return `<div class="seg" role="group" aria-label="${l}"><span>${l}</span>${q.words.map((w, j) => `<button ${a} data-cv="${j}" aria-pressed="${j == v}">${w}</button>`).join("")}</div>`;
@@ -30,7 +31,10 @@ export function controls() {
   const m = app.dataset.mode,
     c = VIEW[S.cur].cam,
     replay = S.cur == "replay",
-    on = m == "model" && c ? ctl(S.cur, S.cur == "timing" && innerWidth < 1720 ? [0] : c) : "",
+    w = innerWidth,
+    // above the picture stand the choices that have room there; all of them are beside the numbers
+    some = S.cur == "timing" && w < 1720 ? [0] : S.cur == "whatif" && w < 1410 ? (w < 820 ? [] : [1, 2]) : c,
+    on = m == "model" && some ? ctl(S.cur, some) : "",
     was = document.activeElement as HTMLElement | null,
     // every choice is written anew here, so the one under the keys is found again by what it is about
     { ck, ci, cv } = was?.dataset ?? {};
@@ -54,6 +58,15 @@ export function controls() {
   }
   if (ck && !was!.isConnected) $(`[data-ck="${ck}"][data-ci="${ci}"]${cv ? `[data-cv="${cv}"]` : ""}`)?.focus();
 }
+/** While slider i is moving, the others of its screen go where they belong now. */
+const along = (k: string, i: number) =>
+  SCR[k].k.forEach((q, j) => {
+    const v = j == i ? null : q?.now?.(),
+      e = v != null && $<HTMLInputElement>(`input[data-ck="${k}"][data-ci="${j}"]`);
+    if (!e) return;
+    e.value = String(v);
+    e.previousElementSibling!.textContent = String(q!.f(v!));
+  });
 /** A choice was made; live: a slider is still moving. */
 export function choose(k: string, i: number, v: number, live = false) {
   const q = SCR[k].k[i];
@@ -64,7 +77,9 @@ export function choose(k: string, i: number, v: number, live = false) {
   }
   if (k == "standings" && !i && secret()) v = Math.min(v, Math.max(1, rounds() - 1));
   V[k][i] = v;
-  if (!live) controls();
+  q.then?.(V[k]);
+  if (live) along(k, i);
+  else controls();
   if (k == "timing") place();
   show();
   slow();
@@ -197,13 +212,14 @@ export function figure(enter = false) {
   const f = $(".fig", sheet)!,
     k = fk(),
     a = document.activeElement as HTMLElement | null,
-    c = a && f.contains(a) ? a.dataset.c : "",
+    c =
+      a && f.contains(a) ? (a.dataset.c ? `[data-c="${a.dataset.c}"]` : a.dataset.cv ? `[data-cv="${a.dataset.cv}"]` : "") : "",
     o = k == "timing" ? O.map(q => q.d.c).join() : "",
     move = !calm && !enter && !!o && !!seen && seen != o,
     was = new Map(move ? $$("[data-c]", f).map(e => [e.dataset.c, e.getBoundingClientRect()]) : []);
   seen = o;
   paintFig(f, k);
-  if (c) $(`[data-c="${c}"]`, f)?.focus();
+  if (c) $(c, f)?.focus();
   if (move)
     for (const e of $$("[data-c]", f)) {
       const p = was.get(e.dataset.c),

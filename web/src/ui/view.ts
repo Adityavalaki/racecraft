@@ -85,6 +85,15 @@ export const VIEW: Record<string, View> = {
     w: 632,
     say: () => "<em>Each dot is a lap to stop on.</em> The bigger the dot, the better the lap.",
   },
+  whatif: {
+    f: "plans",
+    of: "insight",
+    lay: "both",
+    w: 540,
+    cam: [1, 2, 3],
+    say: () =>
+      `<em>Each row is a race, each dot a lap.</em>${key(tyres().S, "soft")}${key(tyres().M, "medium")}${key(tyres().H, "hard")}`,
+  },
   tyres: {
     f: "tyres",
     lay: "model",
@@ -175,13 +184,13 @@ export const LAY: Record<string, Mode> = {};
 /** 0 the race, 1 the plan, 2 the season */
 export const group = (k: string) => GROUPS.findIndex(g => g[1].includes(k));
 /** What the screen that is on has to do without: 1 its picture, 2 all of it. Some need a race, where nobody races, and the review
-    one that is over; the picture of the forecast needs a chance for every place. */
+    one that is over; the picture of the forecast needs a chance for every place, and a plan a circuit that was measured. */
 export const without = () =>
   !R || P.four
     ? 0
     : R.live && S.cur == "review"
       ? 2
-      : (!R.race && VIEW[S.cur].race) || +(S.cur == "prediction" && !eachPlace());
+      : (!R.race && VIEW[S.cur].race) || +(S.cur == "prediction" ? !eachPlace() : S.cur == "whatif" && !!R.noplan);
 /** Under the sentence of a screen without anything the cars go on round the track. */
 export const bare = () => without() == 2 && world.ok;
 /** what the layout should be; app.dataset.mode is what it is */

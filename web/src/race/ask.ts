@@ -2,11 +2,10 @@
    Until an answer is here a plain sentence takes its place; where there is none, the sentence says why. */
 import { HttpError, api } from "../api";
 import * as make from "./answers";
+import { said } from "./answers";
 import { R, S, since } from "./engine";
 import type { Race } from "./race";
 
-/** A sentence from the server's own words. */
-const said = (words: string) => words.charAt(0).toUpperCase() + words.slice(1).replace(/\.?$/, ".");
 /** A sentence to wait with, the request, and what to put on the race. get says why there is nothing to show, "" if there is:
     before the first race of a season the lists are empty, and a note tells why. */
 const part = <T>(

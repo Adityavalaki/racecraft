@@ -5,6 +5,7 @@ import { fresh as parts, note, type Screen } from "./parts";
 import { prediction, stewards, strategy, tyres } from "./plan";
 import { driver, pedals, replay, review, timing, trace, wall } from "./race";
 import { crews, mates, quali, standings, starts } from "./season";
+import { whatif } from "./whatif";
 
 export const SCR: Record<string, Screen> = {
   wall,
@@ -15,6 +16,7 @@ export const SCR: Record<string, Screen> = {
   review,
   driver,
   strategy,
+  whatif,
   tyres,
   prediction,
   stewards,
@@ -26,7 +28,7 @@ export const SCR: Record<string, Screen> = {
 };
 export const GROUPS: [string, string[]][] = [
   ["Race", ["replay", "timing", "trace", "pedals", "review", "driver"]],
-  ["Plan", ["strategy", "tyres", "prediction", "stewards"]],
+  ["Plan", ["strategy", "whatif", "tyres", "prediction", "stewards"]],
   ["Season", ["standings", "crews", "mates", "starts", "quali"]],
 ];
 export const ALL = GROUPS.flatMap(g => g[1]);

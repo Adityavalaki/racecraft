@@ -206,6 +206,8 @@ const sig = () => {
     ...(/tyres|stops|cases|road|crews|braid/.test(f) ? [LIST.map(d => d.c).join("")] : []),
     ...(f == "stops"
       ? [lap(), win().at]
+      : f == "plans"
+        ? [...V.whatif, doneLap(O.find(o => o.d.c == S.sel)!)]
       : f == "cases"
         ? [FO.LOOKED.filter(q => q.t <= S.t).length]
         : f == "road"

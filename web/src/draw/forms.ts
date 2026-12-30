@@ -23,11 +23,13 @@ import {
   nth,
   order,
   plan,
+  plural,
   sec,
   secret,
   timeAt,
   type Place,
 } from "../race/engine";
+import { tried, type Plan } from "../race/plans";
 import type { Driver, Message } from "../race/race";
 import { TY, kind, teamN } from "../views/parts";
 import type { Paint } from "./paint";
@@ -436,8 +438,56 @@ let odds: ReturnType<typeof ODDS>,
   quali: Record<string, (typeof R.quali)[number]> = {},
   there: Place[] = [], // the cars by their number
   crewY: number[] = [],
+  tries: Try[] = [],
   ringAt: (u: number) => number[] = () => [0, 0, 0, 0],
   ringLut: number[][] = [];
+/** A row of the picture of whole races: how high, how large its dots, the tyre of every lap, the stops, whether the driver lacks a
+    set for it, what stands at its end and how loud, and the number of its mix, which a press on it chooses. */
+interface Try {
+  y: number;
+  r: number;
+  k: string;
+  stops: number[];
+  no: boolean;
+  t: string;
+  b: number;
+  mix: number;
+}
+/** The plan that is being tried, large; then every mix of tyres at its best; then what the driver has done so far. */
+const planRows = (): Try[] => {
+  const q = tried();
+  if (!q) return [];
+  const { b, all, mine } = q,
+    d = BY[S.sel],
+    here = b.here && O.find(o => o.d == d),
+    real = here ? d.tyre.slice(0, doneLap(here)) : "",
+    u = GEO.h / (all.length + (b.here ? 5.4 : 3.6)),
+    pt = wide() / b.laps,
+    run = (p: Plan) => [...p.stops, b.laps].map((l, i) => p.tyres[i].repeat(l - (i && p.stops[i - 1]))).join(""),
+    end = (p: Plan) => {
+      const more = p.cost - all[0].cost;
+      return p.lack ? "no set" : more < 0.05 ? "Best" : `+${more.toFixed(1)} s`;
+    },
+    row = (p: Plan, at: number, r: number, b: number): Try => ({
+      y: TOP() - at * u,
+      r,
+      k: run(p),
+      stops: p.stops,
+      no: !!p.lack,
+      t: end(p),
+      b,
+      mix: p.mix + 1,
+    }),
+    small = clamp(Math.min(pt * 0.34, u * 0.26), 1.3, 5);
+  return [
+    row(mine, 1.5, clamp(Math.min(pt * 0.47, u * 0.44), 2, 9), 2),
+    ...all.map((p, i) => row(p, 3.6 + i, small, +(p.mix == mine.mix))),
+    ...(real ? [{ y: TOP() - (4.7 + all.length) * u, r: small, k: real, stops: [], no: false, t: "", b: 0, mix: 0 }] : []),
+  ];
+};
+const PLANX = (l: number) => left() + (wide() * l) / (R.basis?.laps ?? N); // a practice has other laps than the race
+/** The mix of tyres that dot n stands for; 0 for none. */
+export const mixAt = (n: number) => tries[(n / LAPS) | 0]?.mix ?? 0;
 /** The circuit that the race shelf shows, as points in any size. */
 export const shelf = { pts: [] as number[][] };
 
@@ -677,6 +727,54 @@ export const F = {
               },
             ];
       }),
+  },
+  /* whole races, a dot for every lap in the colour of its tyre. A line leads from the driver to the plan that is being tried */
+  plans: {
+    ...still,
+    sort: "now",
+    before: () => (tries = planRows()),
+    line(d, i, _l, o) {
+      const y = RY(ROW[d.i]),
+        to = tries[0]?.y ?? y;
+      // from the name to the left of the words, up or down there, and along the plan
+      o[0] = i > K ? lerp(left(), left() + wide(), PU[i] / d.last) : i ? left() - 16 * (1 - sm(clamp((i - 56) / 8))) : LEFT();
+      o[1] = i > K ? to : lerp(y, to, sm(clamp((i - 4) / 50)));
+      o[3] = role(d) == 2 && tries.length ? 1.1 : 0;
+      put(o, tone(d));
+    },
+    dotN(n, o) {
+      const q = tries[(n / LAPS) | 0],
+        k = q?.k[n % LAPS];
+      if (!k) return;
+      o[0] = PLANX((n % LAPS) + 1);
+      o[1] = q.y;
+      o[3] = q.r;
+      o[7] = q.no ? 0 : 1;
+      // a white ring would not show on the light ground
+      put(o, q.no && k == "H" ? mix3(PAL.k, PAL.g, 0.55) : mix3(TYC(k), PAL.g, q.b == 2 ? 0 : 0.16));
+    },
+    tags() {
+      const q = tried(),
+        a = tries[0];
+      if (!q || !a) return [];
+      const roomy = GEO.w > 460,
+        over = (r: Try, t: string): Tag => ({ x: left() - 4, y: r.y + r.r + 13, t, a: "l" }),
+        real = tries.find(r => !r.mix),
+        last = q.mine.stops.length - 1;
+      return [
+        ...tries.filter(r => r.t).map((r): Tag => ({ x: PLANX(q.b.laps) + 13, y: r.y, t: r.t, a: "l", b: r.b })),
+        ...q.mine.stops.map((l, i): Tag => ({
+          x: PLANX(l + 0.5),
+          y: a.y - a.r - 13,
+          t: (roomy && (i == last || PLANX(q.mine.stops[1]) - PLANX(l) > 60) ? "Stop on lap " : "") + l,
+          a: "c",
+          b: 1,
+        })),
+        over(a, "Your plan"),
+        ...(roomy ? [over(tries[1], "The best race on every mix of tyres")] : []),
+        ...(real ? [over(real, `What ${BY[S.sel].sn} has done so far`)] : []),
+      ];
+    },
   },
   /* the laps the stewards looked at */
   cases: {
@@ -1203,6 +1301,16 @@ export const dotSay = (n: Name, k: number): string => {
   }
   const d = D[(k / LAPS) | 0],
     l = k % LAPS;
+  if (n == "plans") {
+    const q = tries[(k / LAPS) | 0],
+      t = q?.k[l],
+      old = l + 1 - (q?.stops.findLast(s => s <= l) ?? 0);
+    return !t
+      ? ""
+      : !q.mix
+        ? lapSay(BY[S.sel], l)
+        : `<b>${TY[t][0]}s</b> on lap ${l + 1}, ${plural(old, "lap")} old: ${((R.basis?.wear[t] ?? 0) * old).toFixed(1)} s slower than new`;
+  }
   if (!d) return "";
   if (n == "season") {
     const a = ptsOf(d);

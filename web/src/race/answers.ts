@@ -13,6 +13,7 @@ import type {
   TitleOdds,
   TyreSets,
 } from "../api";
+import type { Basis } from "./plans";
 import { colour, spelt, type Race } from "./race";
 
 /** What stopping would cost a car: the good window, the cheapest lap, the tyre that fits next, whether it can go to the flag on
@@ -107,6 +108,9 @@ export interface Answers {
   /** seconds a lap lost to wear, by laps on the tyre, for each compound */
   deg: Record<string, number[]>;
   pitloss: number | null;
+  /** what a whole race is planned with, or why there is nothing */
+  basis: Basis | null;
+  noplan: string;
   /** the sets each driver had at the start: new ones, and the laps on the used ones */
   sets: Record<string, Record<string, [fresh: number, used: number[]]>>;
 }
@@ -128,9 +132,13 @@ export const NOTHING: Answers = {
   review: [],
   deg: {},
   pitloss: null,
+  basis: null,
+  noplan: "",
   sets: {},
 };
 
+/** A sentence from the server's own words. */
+export const said = (words: string) => words.charAt(0).toUpperCase() + words.slice(1).replace(/\.?$/, ".");
 /** A team keeps the colour it has in the session on screen, also where the season gives a later one. */
 const tint = (r: Race, team: string | null, own: string | null) => r.drv.find(d => d.team == team)?.hex ?? colour(own);
 
@@ -244,7 +252,23 @@ export const review = (a: RaceReview, r: Race): Partial<Answers> => ({
 export const insight = (a: Insight, r: Race): Partial<Answers> => ({
   deg: Object.fromEntries(a.degradation_curve.map(c => [c.compound, c.points.map(p => p.model_s)])),
   pitloss: a.pit_loss?.seconds ?? r.pitloss,
+  basis:
+    a.plans?.length && a.pit_loss && a.total_laps
+      ? {
+          laps: a.total_laps,
+          pit: a.pit_loss.seconds,
+          wear: byLetter(a.degradation_used),
+          slow: byLetter(a.compound_offset_s),
+          least: a.min_stops ?? 0,
+          cars: a.safety_car?.periods_per_race ?? 0.021 * a.total_laps, // what a circuit nobody has measured gets on the server too
+          when: a.neutralisation_profile,
+          risk: a.safety_car?.probability ?? null,
+          here: a.is_race,
+        }
+      : null,
+  noplan: a.plans_unavailable ? said(a.plans_unavailable) : "",
 });
+const byLetter = (a: Record<string, number>) => Object.fromEntries(Object.entries(a).map(([k, v]) => [k[0], v]));
 export const tyreSets = (a: TyreSets): Partial<Answers> => ({
   sets: Object.fromEntries(
     a.cars.map(c => [

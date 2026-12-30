@@ -35,6 +35,7 @@ FEATURES: dict[str, str] = {
     "review": "Review",
     "driver": "Driver",
     "strategy": "Strategy",
+    "whatif": "What if",
     "tyres": "Tyres",
     "prediction": "Prediction",
     "stewards": "Stewards",

@@ -57,6 +57,10 @@ export interface Dial {
   set?: (v: number) => void;
   /** it is only there where somebody wins */
   race?: 1;
+  /** where it stands, if that is worked out; null: there is no such choice at the moment */
+  now?: () => number | null;
+  /** what else changes on its screen when it is made */
+  then?: (v: number[]) => void;
 }
 export interface Screen {
   /** its name in the menu */

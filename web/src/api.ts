@@ -347,6 +347,10 @@ export interface Insight {
   plans: Plan[];
   plans_with_risk: RiskyPlan[];
   plans_unavailable?: string;
+  /** The fewest stops the rules allow in this race. */
+  min_stops?: number;
+  /** When in a race safety cars come, as a weight for each tenth of it. */
+  neutralisation_profile: number[];
   /** Set when the session is not a race, so nothing observed is comparable. */
   observed_unavailable?: string;
   stints: DriverStints[];

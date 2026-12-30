@@ -39,6 +39,7 @@ import { $, $$, TY, inPart } from "../views/parts";
 import { set, stage } from "./dom";
 import { round, seek } from "./dock";
 import { follow, stamp, wake } from "./page";
+import { choose } from "./panel";
 import { P, form } from "./view";
 
 const { L } = world;
@@ -367,6 +368,7 @@ gc.onpointerup = gc.onpointercancel = e => {
   const n = nearest(e.clientX, e.clientY),
     f = FO.form(form()),
     l = (n % FO.LAPS) + 1;
+  if (n >= 0 && form() == "plans" && FO.mixAt(n)) return choose("whatif", 0, FO.mixAt(n));
   if (n < 0 || f.dotN) return;
   if (f.weekends) return round(l);
   const d = D[(n / FO.LAPS) | 0];
