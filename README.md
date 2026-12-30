@@ -67,8 +67,8 @@ internet connection for the first download of race data.
 | What another plan would have brought | **What if** | Your own tyres and stops against the best plan, in seconds |
 | How fast each tyre wears | **Tyres** | A wear curve per compound with every car on it |
 | Who will win on Sunday | **Prediction** | Each driver's chance of any place, from Friday and Saturday only |
-| Who will win the championship | **Standings** | Both tables after any round, with each driver's and team's chance of the title |
-| Which teammate is really quicker | **Teammates** | Qualifying, race pace, results and points, round by round |
+| Who will win the championship | **Standings** | Both tables after any round, and the six likeliest champions, each with a chance |
+| Which teammate is really quicker | **Teammates** | Qualifying, race pace, results and points, and the qualifying gap round by round |
 | Who makes the best starts | **Starts** | Places won on the first lap, against what is usual from that grid slot |
 | Which crews are quickest | **Pit crews** | Every team's stops across the season |
 | What the stewards decided | **Stewards** | Every message explained, at the moment it came |
@@ -110,9 +110,9 @@ pictures are from one evening, the 2026 Las Vegas Grand Prix.
 
 | | |
 |---|---|
-| **Standings**: the points of drivers and teams after any weekend, and each one's chance of the title. | ![Standings](docs/screenshots/standings.webp) |
+| **Standings**: the points of drivers and teams after any weekend, and the six likeliest champions, each with a chance. | ![Standings](docs/screenshots/standings.webp) |
 | **Pit crews**: every stop of the season, measured against the usual stop at the same race. | ![Pit crews](docs/screenshots/pit-crews.webp) |
-| **Teammates**: two drivers in the same car, compared in qualifying, race pace, results and points, round by round. | ![Teammates](docs/screenshots/teammates.webp) |
+| **Teammates**: two drivers in the same car, compared in qualifying, race pace, results and points, with the gap in qualifying round by round. | ![Teammates](docs/screenshots/teammates.webp) |
 | **Starts**: places won and lost on the first lap, in one race or over the season, and against what is usual from the same grid slot. | ![Starts](docs/screenshots/starts.webp) |
 | **Qualifying**: the time each driver left on the table, measured against their own three best sectors put together. | ![Qualifying](docs/screenshots/qualifying.webp) |
 

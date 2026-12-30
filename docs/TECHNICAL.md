@@ -1335,7 +1335,7 @@ Results alone did as well as lap-time pace here. Three seasons cannot separate
 the two, but nothing yet shows that the lap times add to the title odds; the
 results-only model's doubt also rests on 75 seasons, the lap-time model's on two.
 
-The standings screen shows both (D-018): "Title" (lap-time) and "Results only".
+The server answers with both (D-018); Standings shows the lap-time model's chances.
 A blend of the two (a test script since removed; in git at f2b8c4f), on the same 67 checkpoints with
 every driver's chance kept:
 
@@ -1347,7 +1347,7 @@ every driver's chance kept:
 | Blend, weight picked on the other two seasons (0.3-0.4 lap-time) | 0.680 | **0.314** |
 
 The blend's gain over results-only alone is small (Brier 0.319 to 0.314) and rests
-on three seasons, so it is not used: the app shows the two models side by side.
+on three seasons, so it is not used.
 
 ## Pit crews
 
@@ -1359,7 +1359,7 @@ race. The lane, its speed limit and its length are the same for everyone at a
 race, so what differs is the crew's work, and a car queued behind its
 team-mate, which is the team's doing too.
 
-Left out of a crew's figure, and counted on screen:
+Left out of a crew's figure, and counted in the answer:
 
 | Left out | Why | 2026 so far |
 |---|---|---|
@@ -1371,7 +1371,7 @@ Left out of a crew's figure, and counted on screen:
 
 A team's figure is the median of its stops against the race's, with the middle
 half (spread) and the share more than 2 s slow. Teams with fewer than eight
-stops are listed last and marked: not yet a pattern.
+stops come last in the answer and are marked there: not yet a pattern.
 
 **Is it the crews?** Split each season into odd and even rounds and compute every
 team's figure from each half: the two halves agree closely.
@@ -1410,17 +1410,16 @@ left out with a note, so a stand-in is compared only over the rounds they raced 
 Bearman one round at Ferrari and two at Haas, Lawson six at RB, Colapinto nine at
 Williams). The first driver of a pair is the one with more points between them; gaps
 are first minus second. The season figure is the median of per-session figures, so
-each race counts once. The screen charts one line per pair round by round; its scale
-stops at three times the median gap, so one bad round (a Q1 exit with a problem) does
-not flatten the rest, and a capped bar is marked. Worked out on each request: about
-1 s for a season on the real lake.
+each race counts once. The screen shows one pair at a time, with a bar for the
+qualifying gap of each round; the longest bar is the biggest gap, and is named. Worked
+out on each request: about 1 s for a season on the real lake.
 
 ## Starts
 
 `model/starts.py`, the Starts screen in Season (D-021). A start is the grid slot
 minus the position at the end of lap 1, so positive means places gained.
 
-- **Vs normal**, the column the table is ranked by: each start minus the average
+- **Against usual**, by which the answer is ranked: each start minus the average
   gain from that grid slot, over every Grand Prix (or sprint) start in the lake
   from 2023 up to the open session. Pole can only lose places and P20 easily
   gains, so raw places gained mostly says where a driver qualified.
@@ -1428,9 +1427,9 @@ minus the position at the end of lap 1, so positive means places gained.
   (classified W), and sessions with no published grid (grid missing or -1:
   Baku 2026 and two sprints).
 - **Out on lap 1:** a car that started but has no lap-1 position (0 laps,
-  retired). Counted in its own column, not as places lost.
-- Races and sprints are separate tables, each against its own slot averages,
-  plus both together.
+  retired). Counted apart, not as places lost.
+- Races and sprints are answered apart, each against its own slot averages, and
+  both together.
 
 Checked on the 2026 lake: the three 2026 cars with no lap-1 position (VER twice,
 RUS once) each completed 0 laps and retired. About 0.4 s a season.
@@ -1440,7 +1439,7 @@ Not separated: a driver caught in someone else's lap-1 crash still loses places.
 
 ## Race review
 
-`model/race_review.py`, the Race review screen in Race (D-023), for the last Grand
+`model/race_review.py`, the Review screen in Race (D-023), for the last Grand
 Prix before the open session, or with it.
 
 - **Overtakes:** pairs of cars that swapped places between two laps, both green
@@ -1466,7 +1465,7 @@ A car slowing with damage counts as passed. About 0.2 s a request.
 
 ## Qualifying laps
 
-`model/quali_laps.py`, the Qualifying laps screen in Season (D-022). For the
+`model/quali_laps.py`, the Qualifying screen in Season (D-022). For the
 last qualifying (or sprint qualifying) before the open session, or with it:
 
 - **Perfect lap:** the driver's own three best sectors of the session added
