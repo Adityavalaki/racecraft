@@ -40,17 +40,28 @@ A session ingested while the server is running is still seen. A write through
 `store/lake` in this process — the tests, an ingest run in-process — bumps a
 counter and the next `connect()` reloads at once. A write from another process,
 the ingest command run while the server is up, is found by comparing each
-table's files (count and newest modification time) with what was last loaded.
+table's files (names, sizes and times) with what was last loaded.
 That walk covers every partition directory, about 0.45 s on this lake, so it runs
 at most once every `RECHECK_S` rather than on every request.
+
+## Why the small tables have a copy
+
+They are 4,162 files on this lake, and opening them took 10 to 14 seconds at every
+start (BUG-048). So each table is put together once in one file, in `cache/tables`
+of the data folder. The copy's name says of which files it is made, so after any
+change the originals are read again and a new copy is written. It is safe to delete.
 """
 
 from __future__ import annotations
 
+import contextlib
+import hashlib
+import logging
 import os
 import re
 import threading
 import time
+import zlib
 from collections import OrderedDict
 from pathlib import Path
 
@@ -60,6 +71,8 @@ from racecraft import config
 from racecraft.store import lake as lake_store
 from racecraft.store.lake import FILE_NAME
 from racecraft.store.schema import TABLES
+
+log = logging.getLogger(__name__)
 
 HIVE_TYPES = "{'year': SMALLINT, 'round': SMALLINT, 'session': VARCHAR}"
 
@@ -73,7 +86,10 @@ MAX_LAKES = 4
 # How stale the database may get before another process's ingest is looked for.
 RECHECK_S = 10.0
 
-Signature = tuple[int, float]
+# A table of fewer files is opened as fast without a copy.
+MANY_FILES = 50
+
+Signature = tuple[int, int]
 
 
 MEMORY_LIMIT = "1GB"
@@ -104,8 +120,8 @@ _lock = threading.Lock()
 
 
 def _signature(table_dir: Path) -> Signature | None:
-    """(file count, newest modification time) for one table, or None if it has no files."""
-    count, newest = 0, 0.0
+    """(file count, a sum over each file's name, size and time) for one table, or None if it has no files."""
+    count, seen = 0, 0
     stack = [str(table_dir)]
     while stack:
         try:
@@ -118,16 +134,50 @@ def _signature(table_dir: Path) -> Signature | None:
                     stack.append(entry.path)
                 elif entry.name == FILE_NAME:
                     count += 1
-                    newest = max(newest, entry.stat().st_mtime)
-    return (count, newest) if count else None
+                    file = entry.stat()
+                    seen += zlib.crc32(f"{entry.path}|{file.st_size}|{file.st_mtime_ns}".encode())
+    return (count, seen) if count else None
+
+
+def _quoted(path: Path) -> str:
+    """A path as SQL text: a Windows user can be called O'Neil."""
+    return "'" + path.as_posix().replace("'", "''") + "'"
 
 
 def _source(lake: Path, table: str) -> str:
-    glob = (lake / table / "*" / "*" / "*" / FILE_NAME).as_posix()
+    glob = _quoted(lake / table / "*" / "*" / "*" / FILE_NAME)
     # Match columns by name: files written before a column was added
     # (results.q1_s) read it as null instead of failing the query.
-    return (f"read_parquet('{glob}', hive_partitioning = true, "
+    return (f"read_parquet({glob}, hive_partitioning = true, "
             f"hive_types = {HIVE_TYPES}, union_by_name = true)")
+
+
+def _load(database: duckdb.DuckDBPyConnection, lake: Path, table: str, now: Signature) -> None:
+    """A small table into memory: from its copy if there is one of exactly these files, else from the files."""
+    create = f"create or replace table {table} as select * from "
+    stamp = hashlib.sha256(f"{_source(lake, table)} {now}".encode()).hexdigest()[:16]
+    copy = config.DATA_DIR / "cache" / "tables" / f"{table}_{stamp}.parquet"
+    if copy.exists():
+        try:
+            database.execute(f"{create} read_parquet({_quoted(copy)}, hive_partitioning = false)")
+            return
+        except duckdb.Error:                      # damaged
+            log.warning("%s: its copy cannot be read; reading the lake's files", table, exc_info=True)
+    database.execute(create + _source(lake, table))
+    if now[0] < MANY_FILES:
+        return
+    scratch = copy.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
+    try:
+        copy.parent.mkdir(parents=True, exist_ok=True)
+        database.execute(f"copy {table} to {_quoted(scratch)} (format parquet)")
+        for old in copy.parent.glob(f"{table}_*.parquet"):
+            with contextlib.suppress(OSError):    # another Racecraft may be reading it
+                old.unlink()
+        os.replace(scratch, copy)
+    except (OSError, duckdb.Error) as error:      # a full disk costs only the faster start
+        log.warning("%s: no copy was made: %s", table, error)
+        with contextlib.suppress(OSError):
+            scratch.unlink(missing_ok=True)
 
 
 def _sync(database: duckdb.DuckDBPyConnection, lake: Path,
@@ -150,7 +200,7 @@ def _sync(database: duckdb.DuckDBPyConnection, lake: Path,
             if before is None:
                 database.execute(f"create or replace view {table} as select * from {_source(lake, table)}")
         else:
-            database.execute(f"create or replace table {table} as select * from {_source(lake, table)}")
+            _load(database, lake, table, now)
     return out
 
 

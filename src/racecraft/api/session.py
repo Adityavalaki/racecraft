@@ -713,6 +713,8 @@ _lock = threading.Lock()
 # One load per session at a time: opening a session fires info, laps, state and
 # messages together, and each would otherwise load its 800,000 samples itself.
 _loading: dict[tuple[str, str, int], threading.Event] = {}
+# Set once the first session is in memory: the work done ahead at the start waits for it (`preload`).
+loaded = threading.Event()
 
 
 def load(session_key: str) -> SessionData:
@@ -736,6 +738,7 @@ def load(session_key: str) -> SessionData:
             _cache.move_to_end(key)
             while len(_cache) > MAX_CACHED_SESSIONS:
                 _cache.popitem(last=False)
+        loaded.set()
         return data
     finally:
         with _lock:

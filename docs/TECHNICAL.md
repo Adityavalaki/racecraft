@@ -37,6 +37,8 @@ Then double-click **Racecraft** on the Desktop. One process does everything:
   ships), 1440×900. Links out (the Pirelli sources) open in the default browser.
 - **Its own port.** The API is served on `127.0.0.1` at port 47621, so that what the
   page remembers survives a restart, or at one the system picks when that is taken.
+- **The race first.** The newest race is on the screen before anything else is worked
+  out; the slow models follow a few seconds later, in the background (BUG-048).
 - **Syncs while open.** Ten seconds after launch, then every fifteen minutes, it
   does what the **Refresh** button does, and the button shows its progress.
   New sessions appear in the picker without a reload. Closing the window stops
@@ -468,7 +470,7 @@ feature a judgment would earn its keep.
 | `GET /api/sessions/{key}/standings`, `/title`, `/pit-crews`, `/teammates`, `/starts`, `/qualifying`, `/race-review` | the season's screens; `?moment=before` or `after` this session |
 | `GET /api/live`, `POST /api/live/attach`, `/detach` | is a session on, and following it |
 
-**The server no longer crashes on long sessions.** DuckDB kills the process with a native fault after roughly 1,000–3,000 repeated scans of a table spread over many Parquet files (reproduced on 1.4.5, 1.5.4 and 1.5.5), and the API used to scan on ordinary requests. Now one database per lake is built once, the small tables are held in memory and reloaded only after an ingest, and telemetry is read one partition at a time; `store/db.py` has the measurements. A smoke test that crashed the process twice now serves all 420 sessions, 4,200 requests, without a failure. The first request after start-up pays about 10 s to load the small tables.
+**The server no longer crashes on long sessions.** DuckDB kills the process with a native fault after roughly 1,000–3,000 repeated scans of a table spread over many Parquet files (reproduced on 1.4.5, 1.5.4 and 1.5.5), and the API used to scan on ordinary requests. Now one database per lake is built once, the small tables are held in memory and reloaded only after an ingest, and telemetry is read one partition at a time; `store/db.py` has the measurements. A smoke test that crashed the process twice now serves all 420 sessions, 4,200 requests, without a failure. At start-up the small tables come from one copy each (`cache/tables`, D-050), about a second for all; reading their own files takes 10 to 14 s and happens only when one of them has changed.
 
 A session is read into memory once (about 1.6 s), after which a state costs
 ~25 ms and a 30-second position window ~25 ms and 43 KB. Telemetry is thinned

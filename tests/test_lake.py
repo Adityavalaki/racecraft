@@ -149,6 +149,35 @@ def test_another_process_writing_is_found_by_the_recheck(tables, tmp_path, monke
     assert connect(tmp_path).sql("select count(distinct session_key) from laps").fetchone()[0] == 2
 
 
+def test_a_start_reads_one_copy_of_many_small_files_until_one_of_them_changes(tables, tmp_path, monkeypatch):
+    """BUG-048: opening the lake's 4,162 files took 10 to 14 seconds at every start."""
+    from racecraft import config
+    from racecraft.store import db
+
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path / "O'Neil")
+    monkeypatch.setattr(db, "MANY_FILES", 1)
+    folder, home = tmp_path / "O'Neil" / "lake", tmp_path / "O'Neil" / "cache" / "tables"
+    lake.write_session(tables, 2024, 1, "R", lake=folder)
+
+    def started_again():
+        db._databases.pop(str(folder.resolve())).database.close()
+        return connect(folder).sql("select * from laps").df()
+
+    first = connect(folder).sql("select * from laps").df()
+    copy, = home.glob("laps_*")
+    pd.testing.assert_frame_equal(started_again(), first)
+    first.iloc[:1].to_parquet(tmp_path / "other")
+    copy.write_bytes((tmp_path / "other").read_bytes())
+    assert len(started_again()) == 1 < len(first)                  # it is the copy that is read
+
+    copy.write_bytes(b"damaged")
+    pd.testing.assert_frame_equal(started_again(), first)
+    lake.write_session(tables, 2024, 1, "R", lake=folder)          # the same session once more: other files
+    pd.testing.assert_frame_equal(started_again(), first)
+    renewed, = home.glob("laps_*")
+    assert renewed != copy
+
+
 def test_every_cursor_reads_in_utc(tables, tmp_path):
     lake.write_session(tables, 2024, 1, "R", lake=tmp_path)
     for _ in range(3):

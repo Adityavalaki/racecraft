@@ -22,6 +22,8 @@ def test_a_failing_model_costs_only_the_head_start(monkeypatch):
         asked.append(key)
         raise ValueError("the prediction is made once qualifying is in")
 
+    monkeypatch.setattr(preload, "FIRST_RACE_S", 0)
+    monkeypatch.setattr(preload, "SETTLE_S", 0)
     monkeypatch.setattr(preload, "connect", lambda: None)
     monkeypatch.setattr(preload, "latest_sessions", lambda con: ("2026_18_R", "2026_19_FP1"))
     monkeypatch.setattr(preload.insight, "for_session", fails)
