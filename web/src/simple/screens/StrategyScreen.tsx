@@ -12,10 +12,10 @@ const isAbort = (e: Error) => e.name === "AbortError";
 const TRAFFIC_S = 1.5;
 
 /**
- * The pit windows, asked for again each time the leader starts a lap: the
- * answer moves with tyre age and the gaps, which change at the line.
+ * The pit windows, asked for again each time the leader starts a lap and after
+ * every stop: the answer moves with the tyres and the gaps.
  */
-function usePitWindows(session: string, t: number, lap: number, enabled: boolean) {
+function usePitWindows(session: string, t: number, lap: number, stops: number, enabled: boolean) {
   const [answer, setAnswer] = useState<PitWindows | null>(null);
   const [error, setError] = useState<string | null>(null);
   const tRef = useRef(t);
@@ -37,7 +37,7 @@ function usePitWindows(session: string, t: number, lap: number, enabled: boolean
         if (!isAbort(e)) setError(e.message);
       });
     return () => controller.abort();
-  }, [session, lap, enabled]);
+  }, [session, lap, stops, enabled]);
   useEffect(() => {
     setAnswer(null);
     setError(null);
@@ -105,7 +105,8 @@ export function StrategyScreen({ ctx, header }: { ctx: ScreenContext; header: (c
   const [picked, setPicked] = useState<number | null>(null);
   const [lossPick, setLossPick] = useState(1);
   const lap = ctx.state?.leader_lap ?? 0;
-  const { answer, error } = usePitWindows(ctx.session, ctx.t, lap, mode === "windows" && lap > 0);
+  const stops = (ctx.state?.drivers ?? []).reduce((sum, d) => sum + (d.stops ?? 0), 0);
+  const { answer, error } = usePitWindows(ctx.session, ctx.t, lap, stops, mode === "windows" && lap > 0);
   const total = answer?.total_laps ?? ctx.info.total_laps ?? 1;
   const codeOf = (n: number) => ctx.driverCodes[n] ?? String(n);
   const pct = (l: number) => `${(Math.min(Math.max(l, 0), total) / total) * 100}%`;

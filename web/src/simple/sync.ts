@@ -38,6 +38,9 @@ export const CHANNEL = "racecraft";
 /** How often the replay window speaks while playing. */
 export const CLOCK_INTERVAL_MS = 100;
 
+/** And while paused: often enough that nobody takes the silence for a closed window (BUG-047). */
+export const PAUSED_INTERVAL_MS = 1000;
+
 /** A feature window that has heard nothing for this long says so. */
 export const SILENCE_MS = 3000;
 
@@ -95,8 +98,7 @@ export function useReplayBroadcast(state: ClockState | null, handlers: ReplayHan
     if (state && !state.playing) post();
   }, [post, state?.t, state?.playing]);
   useEffect(() => {
-    if (!state?.playing) return;
-    const timer = setInterval(post, CLOCK_INTERVAL_MS);
+    const timer = setInterval(post, state?.playing ? CLOCK_INTERVAL_MS : PAUSED_INTERVAL_MS);
     return () => clearInterval(timer);
   }, [post, state?.playing]);
 }

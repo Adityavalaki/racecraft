@@ -65,6 +65,7 @@ export default function App() {
   }, []);
   const { settings, update: updateSettings } = useSettings();
   const isLive = sessionKey === LIVE_KEY;
+  const [news, setNews] = useState(0);
 
   const setScreen = useCallback((next: ScreenId) => {
     setScreenState(next);
@@ -77,7 +78,7 @@ export default function App() {
 
   // Only the tyre and strategy screens need the season's model fit, which is slow the first time.
   const { info, laps, crossings, error, waiting, insight, insightError } =
-    useSession(sessionKey, NEEDS_INSIGHT.has(screen));
+    useSession(sessionKey, NEEDS_INSIGHT.has(screen), news);
 
   // A new session starts with nobody followed, riding the live edge if it has one.
   useEffect(() => {
@@ -94,6 +95,7 @@ export default function App() {
   const syncedData = useCallback(() => {
     clearAnswers();
     reloadSessions();
+    setNews((n) => n + 1);
   }, [reloadSessions]);
   // New data can change any season screen's answer.
   useEffect(() => clearAnswers(), [sessions.length]);
@@ -222,10 +224,15 @@ export default function App() {
       {waiting && info && <span className="live-waiting">waiting for live data</span>}
     </div>
   ) : null), [isLive, following, waiting, info]);
+  // The feed lost the positions of the whole field in a few races, for good or for a while: say why the map is empty.
+  const racing = (state?.drivers ?? []).filter((d) => d.status === "racing");
+  const lost = Boolean(info?.has_position_data) && !positions.loading && racing.length > 0
+    && !racing.some((d) => cars[d.driver_number]);
   const status = (
     <>
       {liveFlag}
       {info && !info.has_position_data && <span className="session-warn">No position data in this session</span>}
+      {lost && <span className="session-warn">No car positions in this part of the recording</span>}
       {error && <span className="error">{error}</span>}
     </>
   );

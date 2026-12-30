@@ -137,9 +137,11 @@ export interface LoadedSession {
 /**
  * One session: its info and lap chart, re-read while live, and the models'
  * fit when `wantsInsight` (fitting a season costs seconds, so it is asked for
- * only when something on screen needs it, and then kept).
+ * only when something on screen needs it, and then kept). `news` counts the
+ * downloads that have arrived: with each one the session is read again, as the
+ * official result comes hours after a race.
  */
-export function useSession(sessionKey: string | null, wantsInsight: boolean): LoadedSession {
+export function useSession(sessionKey: string | null, wantsInsight: boolean, news = 0): LoadedSession {
   const [info, setInfo] = useState<SessionInfo | null>(null);
   const [laps, setLaps] = useState<LapSeries[]>([]);
   const [crossings, setCrossings] = useState<{ laps: number[]; t: number[] } | null>(null);
@@ -227,6 +229,24 @@ export function useSession(sessionKey: string | null, wantsInsight: boolean): Lo
       controller.abort();
     };
   }, [sessionKey, newest]);
+
+  // Read again in place: the clock and the screen stay, and a failure keeps what is shown.
+  useEffect(() => {
+    if (!news || !sessionKey || isLive) return;
+    const controller = new AbortController();
+    const request = ++infoRequest.current;
+    Promise.all([api.info(sessionKey, controller.signal), api.laps(sessionKey, controller.signal)])
+      .then(([nextInfo, nextLaps]) => {
+        if (controller.signal.aborted) return;
+        if (newest("info", request)) setInfo(nextInfo);
+        if (newest("laps", request)) {
+          setLaps(nextLaps.drivers);
+          setCrossings(nextLaps.leader_crossings);
+        }
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [news]); // not with the session, which is read anyway when it is opened
 
   // A failed fit is asked for again when a model view is opened again, rather
   // than showing the old failure until another session is picked. A fit that

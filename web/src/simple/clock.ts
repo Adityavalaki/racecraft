@@ -24,6 +24,8 @@ export interface Clock {
   setSpeed: (speed: number) => void;
 }
 
+const UNSEEN_MS = 200;
+
 export function useClock(start: number, end: number): Clock {
   const [t, setT] = useState(start);
   const [playing, setPlaying] = useState(false);
@@ -52,10 +54,16 @@ export function useClock(start: number, end: number): Clock {
         }
         return next;
       });
-      frame.current = requestAnimationFrame(step);
     };
-    frame.current = requestAnimationFrame(step);
+    const draw = (now: number) => {
+      step(now);
+      frame.current = requestAnimationFrame(draw);
+    };
+    frame.current = requestAnimationFrame(draw);
+    // A window that nobody sees draws no frames, and the pop-out windows follow this clock (BUG-047).
+    const unseen = setInterval(() => document.hidden && step(performance.now()), UNSEEN_MS);
     return () => {
+      clearInterval(unseen);
       if (frame.current !== undefined) cancelAnimationFrame(frame.current);
     };
   }, [playing, speed]);

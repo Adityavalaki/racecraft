@@ -47,7 +47,7 @@ describe("the replay window and a feature window", () => {
     }
   });
 
-  it("speaks ten times a second while playing, and stops when paused", async () => {
+  it("speaks ten times a second while playing, and once a second when paused, so a pause is not taken for a closed window", async () => {
     vi.useFakeTimers();
     const { rerender } = renderHook(({ state }) => useReplayBroadcast(state, handlers()),
                                     { initialProps: { state: clock({ playing: true }) } });
@@ -57,8 +57,8 @@ describe("the replay window and a feature window", () => {
 
     rerender({ state: clock({ playing: false }) });
     FakeChannel.posted = [];
-    act(() => vi.advanceTimersByTime(CLOCK_INTERVAL_MS * 10));
-    expect(FakeChannel.posted.length).toBe(0);
+    act(() => vi.advanceTimersByTime(SILENCE_MS));
+    expect(FakeChannel.posted.length).toBe(3);
   });
 
   it("carries out what a feature window asks: seek, play/pause, pick a driver", async () => {

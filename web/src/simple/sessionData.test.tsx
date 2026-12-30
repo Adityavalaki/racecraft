@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SessionInfo } from "./api";
+import { useClock } from "./clock";
 import { defaultSession, lapStartTime, useMessagesAt, useSession } from "./sessionData";
 
 /**
@@ -157,5 +158,39 @@ describe("useMessagesAt", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
     expect(fetchMock).not.toHaveBeenCalled();
     vi.useRealTimers();
+  });
+});
+
+describe("a race on screen", () => {
+  it("is read again when a download arrives, and stays on screen meanwhile", async () => {
+    let place = "waiting for the result";
+    const { calls } = server((key) => ({ ...info(key), session: { event_name: place, session_name: "Race", location: key } }));
+    const { result, rerender } = renderHook(({ news }) => useSession("2026_20_R", false, news), { initialProps: { news: 0 } });
+    await waitFor(() => expect(result.current.info?.session.event_name).toBe("waiting for the result"));
+    const before = calls.length;
+    place = "official";
+    rerender({ news: 1 });
+    expect(result.current.info).not.toBeNull();
+    await waitFor(() => expect(result.current.info?.session.event_name).toBe("official"));
+    expect(calls.length).toBe(before + 2);
+  });
+});
+
+describe("the clock", () => {
+  it("goes on while nobody sees the window: the pop-out windows follow it", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("requestAnimationFrame", () => 0);              // a hidden window draws no frames
+    vi.stubGlobal("cancelAnimationFrame", () => undefined);
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    try {
+      const { result } = renderHook(() => useClock(0, 100));
+      act(() => result.current.play());
+      act(() => void vi.advanceTimersByTime(3000));
+      expect(result.current.t).toBeGreaterThan(2.5);
+      expect(result.current.t).toBeLessThan(3.1);
+    } finally {
+      hidden.mockRestore();
+      vi.useRealTimers();
+    }
   });
 });
