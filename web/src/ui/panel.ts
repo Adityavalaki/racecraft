@@ -27,13 +27,24 @@ const ctl = (k: string, only?: number[]) =>
       return `<label class="sl"><span>${l}</span><b>${q.f(v)}</b><input type="range" ${a} min="${q.min}" max="${q.max}" step="${q.step}" value="${v}"></label>`;
     })
     .join("");
+/* a slider that is held with the mouse must stay the same element, or it stops in the middle of the way */
+let held = false,
+  late = false;
+document.addEventListener("pointerdown", e => (held = (e.target as Element).matches("input[data-ck]")));
+for (const end of ["pointerup", "pointercancel"])
+  document.addEventListener(end, () => {
+    held = false;
+    if (late) controls();
+  });
 export function controls() {
+  late = held;
+  if (held) return;
   const m = app.dataset.mode,
     c = VIEW[S.cur].cam,
     replay = S.cur == "replay",
     w = innerWidth,
     // above the picture stand the choices that have room there; all of them are beside the numbers
-    some = S.cur == "timing" && w < 1720 ? [0] : S.cur == "whatif" && w < 1410 ? (w < 820 ? [] : [1, 2]) : c,
+    some = S.cur == "timing" && w < 1720 ? [0] : S.cur == "whatif" && w < 1410 ? (w < 850 ? [] : [1, 2]) : c,
     on = m == "model" && some ? ctl(S.cur, some) : "",
     was = document.activeElement as HTMLElement | null,
     // every choice is written anew here, so the one under the keys is found again by what it is about
@@ -58,7 +69,7 @@ export function controls() {
   }
   if (ck && !was!.isConnected) $(`[data-ck="${ck}"][data-ci="${ci}"]${cv ? `[data-cv="${cv}"]` : ""}`)?.focus();
 }
-/** While slider i is moving, the others of its screen go where they belong now. */
+/** While slider i is moving, the others of its screen go where they belong now; -1: once it is let go, all of them. */
 const along = (k: string, i: number) =>
   SCR[k].k.forEach((q, j) => {
     const v = j == i ? null : q?.now?.(),
@@ -98,6 +109,7 @@ document.addEventListener("input", e => {
 document.addEventListener("change", e => {
   const t = e.target as HTMLSelectElement;
   if (t.matches("select[data-ck]")) choose(t.dataset.ck!, +t.dataset.ci!, +t.value);
+  if (t.matches("input[data-ck]")) along(t.dataset.ck!, -1); // it may have been pushed further than it can go
   if (t.dataset.p4) {
     const i = +t.dataset.p4,
       j = P4.indexOf(t.value);
@@ -195,6 +207,12 @@ function paintFig(f: HTMLElement, k: string) {
   f.innerHTML = cover(early(k)) || (k == "review" && app.dataset.mode == "both" && short()) || s.r(w, h, V[k]);
   s.live?.(S.t, V[k]);
 }
+/** The row of a figure that is under the keys. The figure is written anew, so it is found again by what it is about. */
+const keyed = (f: HTMLElement) => {
+  const a = document.activeElement as HTMLElement | null;
+  if (!a || !f.contains(a)) return "";
+  return a.dataset.c ? `[data-c="${a.dataset.c}"]` : a.dataset.cv ? `[data-cv="${a.dataset.cv}"]` : "";
+};
 let seen = ""; // the order in the timing table, to see when it changes
 /** Draws the panel; enter: it comes in as a wave of dots. */
 export function figure(enter = false) {
@@ -202,8 +220,11 @@ export function figure(enter = false) {
   const m = app.dataset.mode;
   if (m == "four") {
     for (const p of $$(".pn")) {
-      const k = P4[+p.dataset.i!];
-      paintFig($(".fig", p)!, k);
+      const k = P4[+p.dataset.i!],
+        f = $(".fig", p)!,
+        c = keyed(f);
+      paintFig(f, k);
+      if (c) $(c, f)?.focus();
       $("p", p)!.innerHTML = early(k) ? "" : SCR[k].say(V[k]);
     }
     return;
@@ -211,9 +232,7 @@ export function figure(enter = false) {
   if (m == "model") return;
   const f = $(".fig", sheet)!,
     k = fk(),
-    a = document.activeElement as HTMLElement | null,
-    c =
-      a && f.contains(a) ? (a.dataset.c ? `[data-c="${a.dataset.c}"]` : a.dataset.cv ? `[data-cv="${a.dataset.cv}"]` : "") : "",
+    c = keyed(f),
     o = k == "timing" ? O.map(q => q.d.c).join() : "",
     move = !calm && !enter && !!o && !!seen && seen != o,
     was = new Map(move ? $$("[data-c]", f).map(e => [e.dataset.c, e.getBoundingClientRect()]) : []);

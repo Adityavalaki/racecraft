@@ -114,8 +114,9 @@ export function show() {
   world.dirty();
   order_();
   if (form() == "road") FO.fitTime();
-  world.to(form());
-  sg = sig();
+  const s = sig();
+  world.to(form(), { again: s != sg }); // the same picture moves too when something else is chosen in it
+  sg = s;
   point(-1);
   tagsOff();
   wake();
@@ -306,25 +307,26 @@ export function slow() {
 
 /* ---------- one listener for everything that is drawn again and again */
 let ptr = "";
+const chosen = (b: HTMLElement) => choose(b.dataset.ck!, +b.dataset.ci!, +b.dataset.cv!);
 document.addEventListener("click", e => {
-  const q = (s: string) => (e.target as Element).closest<HTMLElement>(s);
+  const q = (s: string) => (e.target as Element).closest<HTMLElement>(s),
+    due = (b: HTMLElement) => e.detail == 0 || !b.closest(".fig") || ptr == "touch"; // or it was done at the press
   let b: HTMLElement | null;
   if ((b = q("[data-go]"))) go(b.dataset.go!);
   else if ((b = q("[data-l]"))) layout(b.dataset.l!);
-  else if ((b = q("[data-cv]"))) choose(b.dataset.ck!, +b.dataset.ci!, +b.dataset.cv!);
+  else if ((b = q("[data-cv]"))) due(b) && chosen(b);
   else if (q("[data-show]")) hide();
   else if (q("[data-now]")) toNow();
-  else if ((b = q("[data-c]")) && b.dataset.c && (e.detail == 0 || !b.closest(".fig") || ptr == "touch"))
-    follow(b.dataset.c, e.shiftKey);
+  else if ((b = q("[data-c]")) && b.dataset.c && due(b)) follow(b.dataset.c, e.shiftKey);
   icon();
 });
 // rows in a figure can be drawn again between press and release, so for a mouse they answer to the press
 document.addEventListener("pointerdown", e => {
   ptr = e.pointerType;
-  const b = (e.target as Element).closest<HTMLElement>(".fig [data-c]");
+  const b = (e.target as Element).closest<HTMLElement>(".fig :is([data-c],[data-cv])");
   if (b && ptr != "touch" && e.button == 0) {
     e.preventDefault();
-    follow(b.dataset.c!, e.shiftKey);
+    b.dataset.c ? follow(b.dataset.c, e.shiftKey) : chosen(b);
   }
 });
 document.addEventListener("contextmenu", e => {
