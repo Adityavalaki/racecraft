@@ -150,36 +150,6 @@ def wait_for_api_budget(key: str) -> None:
 # the OS's (`racecraft.locking`), held for the whole write.
 
 
-def process_alive(pid: int) -> bool:
-    """
-    Whether a process is still running. Asked without touching it: on Windows
-    `os.kill(pid, 0)` does not test a process, it terminates it.
-    """
-    if pid <= 0:
-        return False
-    if os.name == "nt":
-        import ctypes
-
-        query_limited, still_active = 0x1000, 259
-        kernel32 = ctypes.windll.kernel32
-        handle = kernel32.OpenProcess(query_limited, False, pid)
-        if not handle:
-            return False
-        try:
-            code = ctypes.c_ulong()
-            return bool(kernel32.GetExitCodeProcess(handle, ctypes.byref(code))) \
-                and code.value == still_active
-        finally:
-            kernel32.CloseHandle(handle)
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True
-
-
 def session_lock(key: str) -> locking.FileLock | None:
     """
     The lock for one session, or None if another process is writing it.

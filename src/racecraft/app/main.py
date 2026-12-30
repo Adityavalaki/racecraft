@@ -47,11 +47,16 @@ ICON = (resources.bundle_dir() / "racecraft" / "app" / "racecraft.ico" if resour
         else Path(__file__).with_name("racecraft.ico"))
 READY_TIMEOUT_S = 60
 
+# Seen for some seconds at every start: the mark and colours of the page that follows (BrandMark in Rail.tsx).
 STARTING = """<!doctype html><html><head><meta charset="utf-8"><style>
-html,body{margin:0;height:100%;background:#0A0A0C;color:#a8b4c1;
-font:14px/1.5 "Segoe UI",system-ui,sans-serif;display:flex;align-items:center;justify-content:center}
-b{display:block;color:#ff7a33;font:700 18px "Segoe UI";letter-spacing:.3em;margin-bottom:.4em}
-</style></head><body><div><b>RACECRAFT</b>Starting… loading the lake and the models.</div></body></html>"""
+html,body{margin:0;height:100%;background:#0A0A0C;color:#A7AEB8;
+font:14px/1.5 "Segoe UI",system-ui,sans-serif;display:flex;align-items:center;justify-content:center;text-align:center}
+b{display:flex;align-items:center;gap:10px;color:#E8EAED;font:italic 900 26px "Segoe UI";letter-spacing:.08em;margin-bottom:.4em}
+p{margin:0;animation:p 1.6s ease-in-out infinite}@keyframes p{50%{opacity:.4}}
+@media(prefers-reduced-motion:reduce){p{animation:none}}
+</style></head><body><div><b><svg width="34" height="34" viewBox="0 0 30 30" fill="none">
+<path d="M8 3h22l-8 24H0z" fill="#E10600"/><path d="M6 21 L11 13 L15 18 L19 9 L23 15" stroke="#fff" stroke-width="2.4"
+stroke-linecap="round" stroke-linejoin="round"/></svg>RACECRAFT</b><p>Getting the races ready…</p></div></body></html>"""
 
 FAILED = """<!doctype html><html><head><meta charset="utf-8"><style>
 html,body{{margin:0;height:100%;background:#0A0A0C;color:#e4e9ef;
@@ -162,8 +167,8 @@ def run_app() -> int:
                 "In the project folder, run:\n    pip install -e .[app]", error=True)
         return 1
 
-    from racecraft.api.app import WEB_DIST
-    if not (WEB_DIST / "index.html").exists():
+    # Not the API's own WEB_DIST: importing the API here kept the window away until every library was loaded (BUG-053).
+    if not (resources.bundle_dir() / "web" / "dist" / "index.html").exists():
         message("The interface has not been built.\n\n"
                 "In the project folder, run:\n    cd web\n    npm run build", error=True)
         return 1

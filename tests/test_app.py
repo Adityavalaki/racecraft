@@ -195,7 +195,7 @@ def test_partial_or_unreadable_lock_text_means_nobody_is_known(tmp_path, text):
 
 def test_a_lock_file_that_names_another_program_does_not_stop_the_start(monkeypatch, tmp_path):
     """After a power cut the number in the file can belong to something else, and the double-click did nothing."""
-    from racecraft.api import app as api
+    from racecraft import resources
     from racecraft.app import main
 
     class Reached(Exception):
@@ -204,14 +204,43 @@ def test_a_lock_file_that_names_another_program_does_not_stop_the_start(monkeypa
     def claim(port):
         raise Reached
 
-    (tmp_path / "index.html").touch()
-    monkeypatch.setattr(api, "WEB_DIST", tmp_path)
+    (tmp_path / "web" / "dist").mkdir(parents=True)
+    (tmp_path / "web" / "dist" / "index.html").touch()
+    monkeypatch.setattr(resources, "bundle_dir", lambda: tmp_path)
     monkeypatch.setattr(main, "setup_logging", lambda: tmp_path / "app.log")
     monkeypatch.setitem(sys.modules, "webview", types.ModuleType("webview"))
     monkeypatch.setattr(instance, "running", lambda: (os.getpid(), _free_port()))      # alive, but it does not answer
     monkeypatch.setattr(instance, "claim_when_free", claim)
     with pytest.raises(Reached):
         main.run_app()
+
+
+def test_this_process_is_alive_and_a_made_up_one_is_not():
+    assert instance.process_alive(os.getpid()) is True
+    assert instance.process_alive(0) is False
+
+
+def test_the_window_opens_before_the_libraries_are_loaded(tmp_path):
+    """pandas, FastF1 and the API take 13 to 16 seconds from a cold disk, and nothing was on the screen meanwhile (BUG-053)."""
+    import subprocess
+
+    code = """if True:
+        import sys, types
+        from pathlib import Path
+        def create_window(*args, **kwargs):
+            print("at the window:", sorted({"pandas", "fastf1", "duckdb", "racecraft.api.app"} & set(sys.modules)))
+            sys.exit()
+        sys.modules["webview"] = types.SimpleNamespace(settings={}, create_window=create_window)
+        from racecraft import resources
+        from racecraft.app import main
+        resources.bundle_dir = lambda: Path(sys.argv[1])
+        main.run_app()
+    """
+    (tmp_path / "web" / "dist").mkdir(parents=True)
+    (tmp_path / "web" / "dist" / "index.html").touch()
+    env = {**os.environ, "RACECRAFT_DATA_DIR": str(tmp_path)}
+    out = subprocess.run([sys.executable, "-c", code, str(tmp_path)], env=env, capture_output=True, text=True, timeout=60)
+    assert out.stdout.strip() == "at the window: []", out.stdout + out.stderr
 
 
 def test_asking_a_running_app_to_come_forward_reaches_its_focus_route(monkeypatch):

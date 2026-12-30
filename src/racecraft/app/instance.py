@@ -9,8 +9,10 @@ the port, asks the running app to bring its window to the front, and exits.
 
 The lock is the OS's, so it goes when the app does, even one that crashed. The
 text in the file is only for finding the running app: it counts while the
-process named in it is alive (`ingest.cli.process_alive`), and taking the lock
-is what decides who runs.
+process named in it is alive (`process_alive`), and taking the lock is what
+decides who runs.
+
+This runs before there is a window, so it imports nothing heavy (BUG-053).
 """
 
 from __future__ import annotations
@@ -24,7 +26,6 @@ import urllib.request
 from pathlib import Path
 
 from racecraft import config, locking
-from racecraft.ingest.cli import process_alive
 
 log = logging.getLogger(__name__)
 
@@ -35,6 +36,36 @@ local = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 def lock_path() -> Path:
     return config.DATA_DIR / "logs" / "app.lock"
+
+
+def process_alive(pid: int) -> bool:
+    """
+    Whether a process is still running. Asked without touching it: on Windows
+    `os.kill(pid, 0)` does not test a process, it terminates it.
+    """
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        import ctypes
+
+        query_limited, still_active = 0x1000, 259
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.OpenProcess(query_limited, False, pid)
+        if not handle:
+            return False
+        try:
+            code = ctypes.c_ulong()
+            return bool(kernel32.GetExitCodeProcess(handle, ctypes.byref(code))) \
+                and code.value == still_active
+        finally:
+            kernel32.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
 
 
 def _read(path: Path) -> tuple[int, int] | None:

@@ -359,13 +359,6 @@ def test_a_write_that_fails_lets_go_of_the_session(monkeypatch, tmp_path):
     lock.release()
 
 
-def test_this_process_is_alive_and_a_made_up_one_is_not():
-    import os
-
-    assert cli.process_alive(os.getpid()) is True
-    assert cli.process_alive(0) is False
-
-
 def test_a_session_someone_else_is_fetching_is_never_reported_as_present(quiet, monkeypatch):
     """What hid FP2: 'another process has it' was shown as 'already there'."""
     monkeypatch.setattr(sync, "plan", _plan((2026, 15, "FP2", "Azerbaijan", "Practice 2")))
