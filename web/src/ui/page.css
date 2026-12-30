@@ -1188,7 +1188,7 @@ option {
   white-space: nowrap;
   overflow: hidden;
 }
-button.row:hover {
+button.row:not(.me):hover {
   background: var(--s2);
 }
 .row b {
@@ -1205,6 +1205,13 @@ button.row:hover {
 }
 .row.me .d {
   color: var(--s);
+}
+/* the white ring of a hard tyre on the light row */
+.row.me .ty[title="Hard"],
+#tower [aria-pressed="true"] .ty[title="Hard"] {
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, currentColor, #0000 45%),
+    inset 0 0 0 1px color-mix(in oklab, currentColor, #0000 45%);
 }
 .row .r {
   text-align: right;

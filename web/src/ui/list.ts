@@ -24,7 +24,7 @@ import {
   tyre,
 } from "../race/engine";
 import type { Driver } from "../race/race";
-import { $, $$, TG, behind, chip } from "../views/parts";
+import { $, $$, TG, TY, behind, chip } from "../views/parts";
 import { app, set, tower } from "./dom";
 import { wake } from "./page";
 import { P, VIEW, bare, drv, early, first, form } from "./view";
@@ -92,7 +92,7 @@ function cell(d: Driver, i: number) {
       return (
         h +
         `<span class="r">${behind(o, V.timing[1])}</span><span class="r v">${k && d.lt[l] ? mss(d.lt[l]).slice(0, -2) : ""}</span>` +
-        (d.run ? `<span class="ty" style="--t:${TG[tyre(o)]}">${age(o) ?? ""}</span>` : "<span></span>")
+        (d.run ? `<span class="ty" style="--t:${TG[tyre(o)]}" title="${TY[tyre(o)][0]}">${age(o) ?? ""}</span>` : "<span></span>")
       );
     }
     if (z == "s") return h + ((k && d.s[l]) || [null, null, null]).map((x, q) => chip(x, q, d.c, best)).join("");
