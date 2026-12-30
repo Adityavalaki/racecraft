@@ -35,11 +35,11 @@ Then double-click **Racecraft** on the Desktop. One process does everything:
 
 - **Its own window.** pywebview on the Edge engine (WebView2, which Windows 11
   ships), 1440×900. Links out (the Pirelli sources) open in the default browser.
-- **Its own port.** The API is served on `127.0.0.1` at a port the system picks,
-  so nothing else on the machine can be in its way; 8000 is never touched.
+- **Its own port.** The API is served on `127.0.0.1` at port 47621, so that what the
+  page remembers survives a restart, or at one the system picks when that is taken.
 - **Syncs while open.** Ten seconds after launch, then every fifteen minutes, it
-  looks for new sessions, as **Look now** in **Settings**, **Data** does, which also
-  shows how far it is. New sessions appear in the race shelf without a reload. Closing the window stops
+  does what the **Refresh** button does, and the button shows its progress.
+  New sessions appear in the picker without a reload. Closing the window stops
   it; a session half-fetched at that moment is fetched again next time, because
   the lake writes a session's row last.
 - **One at a time.** A second double-click brings the open window forward
@@ -137,122 +137,142 @@ racecraft-serve                                # http://127.0.0.1:8000
 While developing the interface, run `npm run dev` in `web/` for hot reload; it
 proxies `/api` to the server on port 8000.
 
-**Two views (D-048).** The interface is two pages of one build. `web/index.html` is the aesthetic view (`web/src`), `web/simple.html` the simple one (`web/src/simple`: React, taken from version 0.6.0). Both ask the same server for the same answers and share no screen. The word in `look.txt` in the data folder (`light`, `dark` or `simple`, see `look.py`) says which page the server gives for `/`, so second windows get the right one by themselves. **Settings**, **View** in either page goes through `web/src/switchView.ts`: it saves the word, closes the second windows and opens `/` again. A change to an answer of the server has to suit both; `tests/test_api.py` checks that every address that either page asks for exists. The rest of this section is about the aesthetic view.
+**The app** has a navigation rail on the left: the screens, grouped as **Race**, **Plan** and **Control**, with **Refresh data** and **Settings** at its foot. The playback bar runs along the bottom of every screen that follows the clock: the track status, play and pause, ±30 s, the speeds, and a timeline coloured by yellow flags, safety car, VSC and red flags, with the leader's laps marked beneath.
 
-**Every screen is the same picture in another order.** One scene holds everything that is drawn: a line for each driver and a dot for each lap that driver drove. A screen says where the lines run and where the dots lie (`web/src/draw/forms.ts`), and has one sentence, up to four choices, and figures for the panel beside it (`web/src/views/`). Going to another screen moves the same lines and dots to their new places, so the eye can follow one driver from the circuit to the gap chart. The page is plain TypeScript and WebGL2 without a framework or a chart library.
+**Replay:**
 
-| Folder in `web/src` | What is in it |
+- **The session bar:** the session, the lap, the clock, where it is and how many cars, and the weather.
+- **The pedal map:** the circuit coloured by one car's last full lap, green where the throttle was flat and red where the brake was on. It shows the first followed driver, or the leader while nobody is followed.
+- **The driver cards:** follow up to two drivers from the timing tower. Each card shows speed, gear, DRS or overtake mode, the gaps either side, and the last 30 seconds of speed, throttle and brake.
+- **The timing tower:** a compact version, with the interval in the overtake colour when a car is close enough. Under it, **race control**: the stewards' verdicts and the track log in one list.
+- **Resizing:** drag the tower's edge or the line above the cards. Double-click, or use **Reset layout**, to put them back. The layout is remembered.
+
+**The other screens:**
+
+| Screen | What it shows |
 |---|---|
-| `race` | The session in memory: the server's one big answer under short names (`race.ts`), who is where at any second (`engine.ts`), the recorded positions and telemetry, fetched a little ahead of the clock (`real.ts`, `frames.ts`), and the models' answers, each asked for when a screen needs it (`ask.ts`) |
-| `draw` | The scene: the pictures, the circuit, the car, the colours of the two looks |
-| `views` | The sixteen screens: sentence, choices, figures |
-| `ui` | The page around them: the clock and the row of laps, the list of drivers, the panel, settings, search, the race shelf, the first start, second windows |
+| Timing tower | Every car: gap, interval, last and best lap, the three sectors in timing colours, tyre and age, stops, overtake, penalties. Sort by race order, grid or best lap. |
+| Race trace | Gap to leader, interval or lap time, lap by lap, up to the lap on the clock. Safety-car laps are shaded. Click to jump to a lap. |
+| Pedals and speed | One driver's lap against another's, metre for metre: the time between them, speed, throttle, brake and gear, with the corners marked. Also a cursor through every trace and the pedal map, and each brake zone against the reference driver's. The brake is on or off in the feed, so it shows where and for how long, not how hard. |
+| Strategy | **Pit windows:** for each car, the stop lap that loses least over the rest of the race under the strategy model, and every lap within 2 s of it. The **undercut watch:** for each car within 3 s of the one ahead, the chance stopping first gets the place. The **stint map:** every car's sets so far. **What if** holds the model's cheapest plans, with safety cars and in places. |
+| Tyres | The model's wear curve per compound, with every car placed on it. **What this race did** overlays the race's own tyres, as hindsight. Each car's sets are listed below. |
+| Race prediction | See *Race prediction* below. |
+| Stewards | Every race control message, each explained in plain words: what it is, its status, and its effect on the race. Below them, the flags and the safety car across the race. |
+| Settings | Units, row density, the header clock, the map's names and overtake rings, and refreshing the data. Saved, and shared with pop-out windows. |
 
-| Screen | The picture | Beside it | Asks |
-|---|---|---|---|
-| Replay | The cars on the circuit, one ring under it for each lap driven, in the leader's colour | Race control, telemetry, the order, the weather | `/frames`, `/lap` |
-| Timing | Every car as far behind the leader as it is in time | The timing board: gap, last and best lap, three sectors, tyre, stops | |
-| Trace | Gap, place or lap time, lap by lap | The same, from a lap of your choice | |
-| Pedals | Two laps as walls round the circuit: the higher, the faster | Speed, throttle or gear, the time between them, braking | `/lap` |
-| Review | From the grid to the flag, past the first lap | Passes made and lost, what each stop cost | `/race-review` |
-| Driver | One driver's laps in the colours of the tyres | Speed round the lap of the moment, the gaps either side | `/lap` |
-| Strategy | The laps on which a stop costs least, for every car | The cost of a stop on each lap still to come, the good window, the place to come back to | `/pit-windows` |
-| What if | Whole races on other tyres, a row for each plan | Each plan against the best one, in seconds lost to worn tyres and to stops | `/insight`, `/tyre-sets` |
-| Tyres | Every lap in the colour of its tyre, smaller as it gets old | Wear by age for each compound, the sets a driver had at the start | `/insight`, `/tyre-sets` |
-| Prediction | A thousand simulated races, each ending in a dot at a place | Each driver's chance of any place, the result beside it if you want it | `/prediction` |
-| Stewards | The laps the stewards looked at | Every message, and what the chosen one means | |
-| Standings | Points through the season | Drivers, teams, title chances | `/standings`, `/title` |
-| Pit crews | A dot for each stop of the season | The crews' typical stops | `/pit-crews` |
-| Teammates | Two lines that twist while the pair is close | Qualifying, race pace, results, points | `/teammates` |
-| Starts | From the grid slot to the place after one lap | This race or the season, gained or against usual | `/starts` |
-| Qualifying | The time each driver left out there, in three parts | The three parts, and where the time went | `/qualifying` |
+The pit windows and undercut odds are estimates from the model, and the screen says what they leave out. The out-lap on cold tyres and traffic on rejoining are not modelled, so they flatter the undercut a little. Nothing on any screen comes from after the clock's time.
 
-**Four ways to look at a screen**: the picture alone, picture and panel, the panel alone, or four panels at once. The arrow beside them opens the screen in a window of its own. One window has the clock, the session and the look; the others follow it and can move it, over a `BroadcastChannel`, without the server. In the desktop app they close with the main one.
+On the map, **DRS zones** are drawn where the flap opened during the session
+(2023–2025 only: the 2026 cars have no DRS). While the safety car is out it is
+drawn about 500 m ahead of the leader: F1 publishes no position for it, so it
+is **simulated**, and the map says so.
 
-**What it says about time.** A screen shows the race as it stood at the clock's second. What comes later is there but faint, or in the sentence ("finished 2nd"), until **Hide results** is on: then no screen, no hint and no search result holds anything from later than the clock, and the points stand as they did before the race.
+**2026 has no DRS.** The new cars have active aero instead, and an **overtake mode**: extra electrical deployment for a car within a second of the one ahead, which race control switches on and off as it did DRS ("OVERTAKE ENABLED"). The feed never says when a driver used it, so the driver cards show OVERTAKE in place of DRS and mark a car **eligible** when race control has it on and the car was within a second of the car ahead at the last timing line. **D** then rings the eligible cars on the map. It is an estimate, and the tooltips say so.
 
-**What is not recorded is not drawn.** F1 publishes no position for the safety car, so it is not on the circuit; the row of laps and the track status say when it was out. The feed never says when a driver used the 2026 overtake mode, only when race control has it switched on, and that is what the conditions show. A gap under a second is green.
-
-**Nothing moves, nothing is drawn.** While the replay is paused and no line is on its way, the page draws no frames at all.
+**Every screen but the replay and settings pops out** (↗, top right) into a window of its own. Each follows the main window's clock as it plays, and its own controls (play, the scrubber, following a driver, a lap in the trace) move the main window, so every window agrees. Put them on a second monitor. In the desktop app they are app windows and close with the main one; in a browser they open as tabs or popups.
 
 | Key | Does |
 |---|---|
-| Space | Play or pause |
-| ← / → | 5 s back or ahead (Shift: 30 s) |
-| ↑ / ↓ | Faster or slower |
+| Space | Play / pause |
+| ← / → | Back / forward 5 s (Shift: 30 s) |
+| ↑ / ↓ | Faster / slower |
 | Home | Back to the start |
-| N | The next thing that happens (Shift: the one before) |
-| [ / ] | The screen before, the next screen |
-| Ctrl K | Search drivers, screens, laps and settings |
-| T | Light or dark |
-| H | Hide or show results |
-| L / D | Names on the cars / close fights on the circuit |
-| ? | This list |
+| L | Driver names on the map |
+| D | DRS zones on the map |
 
-The desktop app serves on port 47621 when it is free, so what the page
+The desktop app serves on port 47621 when it is free, so the layout it
 remembers survives a restart; when something else holds that port it picks
-another, and starts as on the first day.
+another, and starts with the default layout.
 
-### What the ranking of plans is worth
+Five panels, one clock. The lower-right panel carries three tabs: the race
+trace, and the two that show the models rather than the feed.
 
-What if ranks plans in seconds, in two ways, and the server knows a third.
+- **Timing tower** — order, gap, interval, last lap, all three sector times,
+  tyre and age, stops. Purple marks the session's fastest, green a driver's
+  own best, for the lap and for each sector independently.
+- **Best sectors** — who holds each sector and the ideal lap they add up to,
+  which is a lap nobody has driven. The gap between it and the fastest real
+  lap is the time still on the table.
+- **Track map** — cars from GPS on the racing line of the fastest lap.
+  Positions are fetched at 10 Hz and drawn along a curve through the samples,
+  so cars follow the arc of a corner instead of cutting it in facets. The
+  curve passes exactly through the real samples, and reflects rather than
+  duplicates a missing neighbour, so a straight stays straight at the seam
+  between two fetched windows.
+- **Race trace** — every driver's gap to the lap leader, lap by lap, with pit
+  stops marked. Click to jump the clock to that lap.
+- **Tyre model** — modelled wear per compound against what this race's tyres
+  actually did. See below: the line is a prediction, not a description.
+- **Strategy** — measured pit loss and neutralisation risk for the circuit, the
+  cheapest plans ranked three ways, and the list of what the model cannot see,
+  shown beside the ranking rather than hidden behind it.
 
-The first two rankings count seconds. *If green* (safety cars left out) is arithmetic:
-tyres plus pit lane, no luck. *Expected* (counted in) simulates races that can be neutralised,
-where a stop costs 61% of a green one — which usually rewards a longer first
-stint, because more laps remain in which a cheap stop can arrive.
+  The first two rankings count seconds. *If green* is arithmetic: tyres
+  plus pit lane, no luck. *Expected* simulates races that can be neutralised,
+  where a stop costs 61% of a green one — which usually rewards a longer first
+  stint, because more laps remain in which a cheap stop can arrive.
 
-What that is worth is measured, held out, over 32 dry races in 2025 and
-2026 (`python scripts/validate_safety_car_timing.py`), against what the field
-actually did:
+  What that is worth is measured, held out, over 32 dry races in 2025 and
+  2026 (`python scripts/validate_safety_car_timing.py`), against what the field
+  actually did:
 
-| Ranking | Error in stop count | Error in first stop lap |
-|---|---|---|
-| If green | 0.516 stops | — |
-| Expected, flat safety-car rate | 0.516 stops | 9.0 laps |
-| Expected, measured timing | 0.516 stops | **8.2 laps** |
+  | Ranking | Error in stop count | Error in first stop lap |
+  |---|---|---|
+  | If green | 0.516 stops | — |
+  | Expected, flat safety-car rate | 0.516 stops | 9.0 laps |
+  | Expected, measured timing | 0.516 stops | **8.2 laps** |
 
-Two things to read there, and the first corrects an earlier claim in this
-file. Allowing for safety cars does **not** pick a better stop count than the
-green arithmetic: held out, both are 0.516 stops out. The figures once quoted
-here — 0.57 against 0.43 — came from a version that was not held out, and they
-did not survive being one. What survives is the direction of the bias: the
-safety-car ranking under-stops by 0.20 against the green ranking's 0.27.
+  Two things to read there, and the first corrects an earlier claim in this
+  file. Allowing for safety cars does **not** pick a better stop count than the
+  green arithmetic: held out, both are 0.516 stops out. The figures once quoted
+  here — 0.57 against 0.43 — came from a version that was not held out, and they
+  did not survive being one. What survives is the direction of the bias: the
+  safety-car ranking under-stops by 0.20 against the green ranking's 0.27.
 
-Where it does earn its place is *when* to stop, and only once the timing is
-measured rather than assumed. A quarter of all neutralisations begin in the
-opening tenth of a race, where a car has run too few laps for a cheap stop to
-be worth taking; a flat rate promises a discount those cannot deliver and
-holds the first stop too long for it. Shaping the rate by when they really
-arrive moves the first stop in 9 of 32 races and closes the gap to the field
-from 9.0 laps to 8.2, with the bias toward stopping late falling from +5.9 to
-+4.9 laps.
+  Where it does earn its place is *when* to stop, and only once the timing is
+  measured rather than assumed. A quarter of all neutralisations begin in the
+  opening tenth of a race, where a car has run too few laps for a cheap stop to
+  be worth taking; a flat rate promises a discount those cannot deliver and
+  holds the first stop too long for it. Shaping the rate by when they really
+  arrive moves the first stop in 9 of 32 races and closes the gap to the field
+  from 9.0 laps to 8.2, with the bias toward stopping late falling from +5.9 to
+  +4.9 laps.
 
-None of it is good. The model still stops five laps later than the field, and
-it is worst at Monaco and Barcelona, which is what a ranking with no traffic
-and no track position should be expected to get wrong.
+  None of it is good. The model still stops five laps later than the field, and
+  it is worst at Monaco and Barcelona, which is what a ranking with no traffic
+  and no track position should be expected to get wrong.
 
-*In places* is the third, on the command line (`racecraft-analyse race`) and in the API
-(`/places`) but on no screen: it has both, and it races the tyres the car
-actually has — *Its own tyres* against *New sets* is the difference between
-the plan a car can run and the plan it would run in an ideal world. It races each shortlisted plan
-against the whole field from a chosen grid slot and ranks by finishing
-position — the race simulator below, on inputs taken only from races that
-started before this one. Plans whose finishes cannot be told apart are marked
-tied rather than ranked, and the headline is not a winner but the **price of
-track position**: what the cheapest plan that is as good as the best costs in
-seconds, against the cheapest plan outright. It takes about half a minute the
-first time for a race and a grid slot, so it is only run when opened.
+  *In places* is the third, and it has both, and it races the tyres the car
+  actually has — *Its own tyres* against *New sets* is the difference between
+  the plan a car can run and the plan it would run in an ideal world. It races each shortlisted plan
+  against the whole field from a chosen grid slot and ranks by finishing
+  position — the race simulator below, on inputs taken only from races that
+  started before this one. Plans whose finishes cannot be told apart are marked
+  tied rather than ranked, and the headline is not a winner but the **price of
+  track position**: what the cheapest plan that is as good as the best costs in
+  seconds, against the cheapest plan outright. It takes about half a minute the
+  first time for a race and a grid slot, so it is only run when opened.
 
-### The wear curves are a prediction, not a fit
+- **Tyre sets** — every car's dry sets, following the replay clock: new sets
+  filled, used ones ringed with the laps on them, the set on the car
+  highlighted. Selecting a car ranks the strategy model's plans on the tyres it
+  actually had, and says which it could not run. See *Tyre sets* below.
+
+- **Race prediction**: the weekend's race, called from Friday and Saturday.
+  Every driver's chance to win, reach the podium and score, and their expected
+  position and likely range. After the race, the actual result sits beside the
+  prediction, scored against the grid. It is saved the first time it is made,
+  so it is never quietly recomputed after the fact. See *Race prediction* below.
+
+### The tyre model panel is a prediction, not a fit
 
 Degradation drawn over a race is combined from the season's **other** races.
 The race being watched is never in its own fit, so the line was not shown the
 laps the dots come from — a model fitted on the race it is drawn over hugs the
-data and tells you nothing.
+data and tells you nothing. The panel names how many races went into it.
 
-`/insight` also holds that race's own partial residuals, to check the curves by: lap
-time with driver, fuel and track evolution removed. Getting this right took three attempts, and the two
+The dots are that race's own partial residuals: lap time with driver, fuel and
+track evolution removed. Getting this right took three attempts, and the two
 failures are instructive enough to keep in `api/insight.py`:
 
 | Attempt | Result |
@@ -261,8 +281,10 @@ failures are instructive enough to keep in `api/insight.py`:
 | Each lap against the field's median on that lap | Track evolution gone, but medium tyres flattened to zero: early in a stint the whole field shares a tyre age, so the median moves with them and the wear vanishes into it |
 | The regression's own partial residuals | Lap effects estimated *jointly* with the wear slope, so fuel and track come out while degradation stays in |
 
-The curves on the Tyres screen are the ×1.5 figure the plans are costed on. The raw
-measurement is in the answer beside it. The gap between them is the cliff nobody records.
+Two lines are drawn per compound: solid is the ×1.5 figure the plans are costed
+on, dashed is the raw measurement. The gap between them is the cliff nobody
+records. An adjusted number shown without its raw value is how a model starts
+lying quietly.
 
 ### Track map accuracy
 
@@ -321,8 +343,22 @@ The feed carries 9,947 race and sprint messages and, until now, the interface
 read none of them. They are the only place it says *why* something happened, so
 `api/penalties.py` reads them into per-car state: seconds still to serve, stop/go
 and drive-through penalties outstanding, open investigations, deleted lap times.
-The **Stewards** screen has them all, newest first, each with what it means and what
-became of it; the replay's panel has the latest ones beside the circuit.
+The tower's **PEN** column shows the most consequential thing outstanding against
+each car and the whole standing in its tooltip. The **Stewards** panel, beside the
+track map, holds the verdicts themselves — it is watched rather than consulted, and
+news behind a tab is news nobody sees. It takes width the map was not using, so
+the tower keeps its floor and the charts below keep their height; below 1360px it
+drops under the map rather than squeezing three columns.
+
+Kept deliberately plain. Two lines per verdict — who and what, then the offence —
+because four columns in a narrow panel crush all four. No controls of its own: the
+tower's selection is the only filter, which is how every other panel here narrows
+already. Emphasis carries the hierarchy, a penalty loud and anything settled grey.
+
+Race control is two separate panels in the right-hand column: **Stewards**
+beside the map and **Track** beside the charts below it, each a full row high
+and each scrolling on its own. Both are always visible, with nothing hidden
+behind a control.
 
 The track list is short because the feed's churn is left out. `Event.topic`
 splits race control three ways rather than two: a blue flag is shown to one
@@ -335,13 +371,19 @@ line is drawn on the flag words rather than on the phrase "IN TRACK SECTOR",
 because `TRACK SURFACE SLIPPERY IN TRACK SECTOR 11` is a condition worth reading
 and 176 of those were swept up by the looser rule.
 
-Deleted lap times are **47% of every steward message** (1,533 of 3,257): in a race
-a deletion is a track-limits tick, and what matters is how many a car has
-collected. **Rulings** on the Stewards screen leaves out the flags, **Flags** leaves
-out the rulings. The noise is still served by the API (`?topic=noise`).
+Deleted lap times are left out of the verdicts list too, and they are **47% of
+every steward message** (1,533 of 3,257): in a race a deletion is a track-limits
+tick, and what matters is how many a car has collected, which is exactly what the
+PEN column counts. Nothing is lost — every message is still served by the API
+(`?topic=track`, `?topic=noise`) and still counted against the driver.
 
-What a car still owes is one answer out of four in `/state`: out of the race, seconds
-still to serve, a stop/go or drive-through, or being looked at.
+The **PEN** column answers one question, *does this car still owe something?*, and
+shows four marks rather than a vocabulary: `DSQ` out of the race, `+5s` for time
+still to serve, `STOP` for a stop/go or drive-through, `•` while the stewards are
+looking, `–` for nothing. An earlier version answered five questions with eight
+marks, which had to be learned before the column meant anything; everything
+settled — a served penalty, a deleted lap, a black-and-white flag — is in the
+tooltip and the panel instead, because it changes no decision.
 
 What counts as the stewards' is whether the message carries a verdict, not
 whether it says `FIA STEWARDS:`. Only 971 of the 3,257 do, so filtering on the
@@ -353,10 +395,10 @@ everything of which twenty happen to be theirs.
 
 It is a pure function of the message table and a time, like `timing.classify`
 beside it. That is what makes scrubbing correct: an accumulator would be wrong
-the moment the clock went backwards, and the row of laps, the arrow buttons and a live
-session all move it freely. At lap 12 it gives what was known at lap
-12 however the clock got there, and it is computed at the same `t` as the gaps,
-so the two cannot describe different moments.
+the moment the clock went backwards, and the scrubber, the -30s button and live
+"following" all move it freely. At lap 12 the column shows what was known at lap
+12 however the clock got there, and it is computed at the same `t` as the gap
+next to it, so the two cannot describe different moments.
 
 Parsed rather than judged, because the FIA's text is machine-generated and its
 grammar is rigid. Three measurements over every race and sprint in the lake set
@@ -410,23 +452,21 @@ feature a judgment would earn its keep.
 |---|---|
 | `GET /api/sessions` | every session in the lake |
 | `GET /api/sessions/{key}` | drivers, track outline, session bounds |
-| `GET /api/sessions/{key}/replay` | the whole session at once: drivers, laps, stops, tyres, messages, weather, the circuit; what the page starts from |
-| `GET /api/sessions/{key}/lap?driver=&lap=` | one lap's telemetry by distance |
 | `GET /api/sessions/{key}/state?t=` | one instant: order, gaps, tyres, positions, telemetry, penalties |
 | `GET /api/sessions/{key}/frames?start=&end=&hz=` | a window of positions for playback |
 | `GET /api/sessions/{key}/laps` | the whole race trace, plus leader crossing times |
 | `GET /api/sessions/{key}/messages?until=&limit=&topic=` | race control up to `until`, newest first, each message read; `topic` is `stewards`, `track` or `noise` |
 | `GET /api/sessions/{key}/insight` | degradation, pit loss, neutralisation risk, ranked plans, plans checked per car |
 | `GET /api/sessions/{key}/tyre-sets` | every car's sets at the start of the session and during it |
-| `GET /api/sessions/{key}/pit-windows?t=` | what a stop on each lap still to come would cost each car |
-| `GET /api/sessions/{key}/prediction?kind=` | the weekend's race or sprint, from what was known before it |
-| `GET /api/sessions/{key}/standings`, `/title`, `/pit-crews`, `/teammates`, `/starts`, `/qualifying`, `/race-review` | the season's screens; `?moment=before` or `after` this session |
-| `GET /api/calendar` | every weekend since 2023, with the sessions this computer has |
-| `GET /api/live`, `POST /api/live/attach`, `/detach` | is a session on, and following it |
 | `GET /api/sync`, `POST /api/sync` | bring what was chosen into the lake, and its progress; `?weekends=5` asks for that many of the latest instead |
 | `GET /api/data-choice`, `POST /api/data-choice?choice=` | how much this install downloads (`last5`, `season`, `everything`) and whether to ask; choosing saves it and begins (D-032) |
 | `GET /api/sessions/{key}/places?grid=&tyres=` | plans raced against the field, ranked in places, on that car's tyres or new ones |
 | `GET /api/circuits` | measured pit loss and neutralisation risk, every circuit |
+| `GET /api/sessions/{key}/lap?driver=&lap=` | one lap's telemetry by distance |
+| `GET /api/sessions/{key}/pit-windows?t=` | what a stop on each lap still to come would cost each car |
+| `GET /api/sessions/{key}/prediction?kind=` | the weekend's race or sprint, from what was known before it |
+| `GET /api/sessions/{key}/standings`, `/title`, `/pit-crews`, `/teammates`, `/starts`, `/qualifying`, `/race-review` | the season's screens; `?moment=before` or `after` this session |
+| `GET /api/live`, `POST /api/live/attach`, `/detach` | is a session on, and following it |
 
 **The server no longer crashes on long sessions.** DuckDB kills the process with a native fault after roughly 1,000–3,000 repeated scans of a table spread over many Parquet files (reproduced on 1.4.5, 1.5.4 and 1.5.5), and the API used to scan on ordinary requests. Now one database per lake is built once, the small tables are held in memory and reloaded only after an ingest, and telemetry is read one partition at a time; `store/db.py` has the measurements. A smoke test that crashed the process twice now serves all 420 sessions, 4,200 requests, without a failure. The first request after start-up pays about 10 s to load the small tables.
 
@@ -448,7 +488,7 @@ by a tenth cannot lose a plan that wins by more, and what is displayed always
 comes from the accurate pass. `tests/test_insight.py` checks the bound against
 the full field rather than trusting it.
 Each race is fitted separately rather than the season as a whole, which is what
-makes holding one out free. The page does not ask for it until a screen that
+makes holding one out free. The interface does not ask for it until a tab that
 needs it is opened, so a replay never pays for a fit nobody looked at. An answer is
 saved once it is worked out, and good until the code or the lake changes.
 
@@ -515,38 +555,37 @@ pulled all later ones a lap too early.
 One trap in the counting: `NumberOfLaps` is the laps *finished* in a race and the
 laps *begun* in practice.
 
-**Not carried without an F1 TV sign-in:** positions, speed and pedals. The page
-draws the circuit from the nearest earlier session at the same place and moves
-each car by its lap and sector times.
+**Not carried without an F1 TV sign-in:** positions, speed and pedals, so no track map.
+The timing side is what the tower, the trace, the tyre model and the strategy board read.
 
 ### Watching it
 
-The page asks `/api/live` every 30 seconds whether a session is on and offers it
-once it can be read. It then reads the session again every ten seconds and keeps
-its clock 12 to 45 seconds behind the newest news, as long as the news take, so
-that the cars never run into the end of what is known. Dragging the bar or pausing
-stops that, and **Go live** resumes it. After 90 seconds without news the button
-says **Waiting**.
-
-A session nobody has driven in yet answers 409 rather than 404, because the
-difference decides whether the page should ask again.
+While a session is recorded, `LIVE` is at the top of the session dropdown, and open by
+default if nothing else was chosen. An empty recording is not offered: a recorder started
+before a session sits connected and writes nothing.
 
 On race day the strategy views work off the weekend's own sessions: the sets
 each car has left come from practice and qualifying, already in the lake, and
 the grid from the qualifying result, since the race has no classification until
-it ends. Penalties are not applied to that grid. Live
+it ends. Penalties are not applied to that grid, and the panel says so. Live
 answers are never cached — the race changes underneath them.
 
-Live is a session key, not a second set of endpoints: `/api/sessions/live/replay`,
-`/insight`, `/pit-windows` and `/tyre-sets` answer as they do for a recorded race.
-The season's questions (standings, title odds, pit crews) are asked about the
-newest session in the lake instead. The part of the server that knows live exists
-is `api/live_store.py`.
+Live is a session key, not a second set of endpoints. `/api/sessions/live/state`,
+`/laps` and `/insight` all work, so the timing tower, the race trace, the tyre
+model and the strategy board need no live code path at all. The only part of the
+server that knows live exists is `api/live_store.py`.
+
+The clock follows the newest lap. Scrubbing back stops it following — someone
+looking at lap 12 should not be yanked to lap 40 a second later — and **Go live**
+resumes. A session that is not ready answers 409 rather than 404, because the
+difference decides whether the interface should retry, and in the opening
+minutes of a session it always should.
 
 One asymmetry worth stating: a finished race is scored against a model that
-never saw it. A race in progress is watched with a model fitted on every race that
-finished before it. Both are honest and they are not the same arrangement, so the
-response carries `is_live`.
+never saw it, and the strategy panel says `held out`. A race in progress is
+watched with a model fitted on every race that finished before it. Both are
+honest and they are not the same arrangement, so the response carries `is_live`
+and the panel says which it is.
 
 **Proven, on real feed data.** Outside a session the feed serves the last
 completed one, so a 40-second recording of the 2026 Spanish Grand Prix was put
@@ -581,16 +620,16 @@ every request. The connection waits for a real session.
 
 ### Keeping the lake current
 
-**From the interface:** **Look now** in **Settings**, **Data** brings what was chosen
-there into the lake — every session whose data has
+**From the interface:** the **Refresh** button at the top of the left column brings the
+five most recent race weekends into the lake — every session whose data has
 been published, a weekend in progress included. It checks what is already there
 and fetches only the rest, in the background, naming the session in hand while
 it works; nothing to fetch takes a second, a missing weekend with telemetry a
 few minutes. When it has written anything, every cached model fit is dropped,
 so the strategy views and the simulator use the new races straight away, and
-the session list is read again so they appear in the race shelf.
+the session list is read again so they appear in the picker.
 
-**While the app is open** it does the same by itself, ten seconds after
+**While the app is open** it presses that button itself, ten seconds after
 launch and every fifteen minutes after (see **The app**). That is the intended
 way to stay current: open Racecraft after a session and its data comes in.
 
@@ -687,9 +726,7 @@ green-flag stop costs. Spa is cheapest at 18.0 s, Imola dearest at 27.8 s.
 
 Safety car risk counts SC and VSC together and is shrunk toward the league
 average by four races, so a short history reads as "probably high" rather than
-"always": Baku 0.83 rather than 1.00, Monza 0.47 rather than 0.25. What if shows the
-plain count instead ("6 real or virtual safety cars in 3 races here"): its simulated
-races are drawn at that rate, and next to them the shrunk chance contradicted itself.
+"always": Baku 0.83 rather than 1.00, Monza 0.47 rather than 0.25.
 
 **A trap worth knowing about:** FastF1's location names drift between seasons.
 Monaco became "Monte Carlo" in 2026 and Miami became "Miami Gardens" in 2025,
@@ -833,7 +870,7 @@ its wake and only gets past when the circuit allows; safety cars bunch the
 field and hand a cheap stop to whoever still owes one.
 
 Every input is measured from the lake, and for a race that has happened, only
-from races that started before it (`model/race_inputs.py`). What if's
+from races that started before it (`model/race_inputs.py`). The strategy tab's
 seconds and safety-car rankings use the same cutoff: they used to take a race's
 pit loss and safety cars from every race at the circuit, itself included. Tyre wear, the pace
 ladder, pit loss, safety-car risk, overtaking and the wake penalty all stop at
@@ -932,8 +969,8 @@ race it is asked about.
 
 **And some limit the laps on a set.** At Lusail a set could do 18 laps in 2023, 25 in
 2025 and 27 in 2026, with the laps from before the race counted; 2024 had no limit.
-`race_inputs.longest_stint` holds that the same way, one race at a time. What if and
-Strategy keep to it. The race simulator does not yet, so a study of a Lusail race can
+`race_inputs.longest_stint` holds that the same way, one race at a time. Strategy
+keeps to it. The race simulator does not yet, so a study of a Lusail race can
 still name a plan with a longer stint.
 
 **A wet race is a different race.** Three of the 2025 races ran mostly on
@@ -1345,7 +1382,7 @@ Results alone did as well as lap-time pace here. Three seasons cannot separate
 the two, but nothing yet shows that the lap times add to the title odds; the
 results-only model's doubt also rests on 75 seasons, the lap-time model's on two.
 
-The server answers with both (D-018); Standings shows the lap-time model's chances.
+The standings screen shows both (D-018): "Title" (lap-time) and "Results only".
 A blend of the two (a test script since removed; in git at f2b8c4f), on the same 67 checkpoints with
 every driver's chance kept:
 
@@ -1357,7 +1394,7 @@ every driver's chance kept:
 | Blend, weight picked on the other two seasons (0.3-0.4 lap-time) | 0.680 | **0.314** |
 
 The blend's gain over results-only alone is small (Brier 0.319 to 0.314) and rests
-on three seasons, so it is not used.
+on three seasons, so it is not used: the app shows the two models side by side.
 
 ## Pit crews
 
@@ -1369,7 +1406,7 @@ race. The lane, its speed limit and its length are the same for everyone at a
 race, so what differs is the crew's work, and a car queued behind its
 team-mate, which is the team's doing too.
 
-Left out of a crew's figure, and counted in the answer:
+Left out of a crew's figure, and counted on screen:
 
 | Left out | Why | 2026 so far |
 |---|---|---|
@@ -1381,7 +1418,7 @@ Left out of a crew's figure, and counted in the answer:
 
 A team's figure is the median of its stops against the race's, with the middle
 half (spread) and the share more than 2 s slow. Teams with fewer than eight
-stops come last in the answer and are marked there: not yet a pattern.
+stops are listed last and marked: not yet a pattern.
 
 **Is it the crews?** Split each season into odd and even rounds and compute every
 team's figure from each half: the two halves agree closely.
@@ -1420,16 +1457,17 @@ left out with a note, so a stand-in is compared only over the rounds they raced 
 Bearman one round at Ferrari and two at Haas, Lawson six at RB, Colapinto nine at
 Williams). The first driver of a pair is the one with more points between them; gaps
 are first minus second. The season figure is the median of per-session figures, so
-each race counts once. The screen shows one pair at a time, with a bar for the
-qualifying gap of each round; the longest bar is the biggest gap, and is named. Worked
-out on each request: about 1 s for a season on the real lake.
+each race counts once. The screen charts one line per pair round by round; its scale
+stops at three times the median gap, so one bad round (a Q1 exit with a problem) does
+not flatten the rest, and a capped bar is marked. Worked out on each request: about
+1 s for a season on the real lake.
 
 ## Starts
 
 `model/starts.py`, the Starts screen in Season (D-021). A start is the grid slot
 minus the position at the end of lap 1, so positive means places gained.
 
-- **Against usual**, by which the answer is ranked: each start minus the average
+- **Vs normal**, the column the table is ranked by: each start minus the average
   gain from that grid slot, over every Grand Prix (or sprint) start in the lake
   from 2023 up to the open session. Pole can only lose places and P20 easily
   gains, so raw places gained mostly says where a driver qualified.
@@ -1437,9 +1475,9 @@ minus the position at the end of lap 1, so positive means places gained.
   (classified W), and sessions with no published grid (grid missing or -1:
   Baku 2026 and two sprints).
 - **Out on lap 1:** a car that started but has no lap-1 position (0 laps,
-  retired). Counted apart, not as places lost.
-- Races and sprints are answered apart, each against its own slot averages, and
-  both together.
+  retired). Counted in its own column, not as places lost.
+- Races and sprints are separate tables, each against its own slot averages,
+  plus both together.
 
 Checked on the 2026 lake: the three 2026 cars with no lap-1 position (VER twice,
 RUS once) each completed 0 laps and retired. About 0.4 s a season.
@@ -1449,7 +1487,7 @@ Not separated: a driver caught in someone else's lap-1 crash still loses places.
 
 ## Race review
 
-`model/race_review.py`, the Review screen in Race (D-023), for the last Grand
+`model/race_review.py`, the Race review screen in Race (D-023), for the last Grand
 Prix before the open session, or with it.
 
 - **Overtakes:** pairs of cars that swapped places between two laps, both green
@@ -1475,7 +1513,7 @@ A car slowing with damage counts as passed. About 0.2 s a request.
 
 ## Qualifying laps
 
-`model/quali_laps.py`, the Qualifying screen in Season (D-022). For the
+`model/quali_laps.py`, the Qualifying laps screen in Season (D-022). For the
 last qualifying (or sprint qualifying) before the open session, or with it:
 
 - **Perfect lap:** the driver's own three best sectors of the session added
@@ -1551,7 +1589,7 @@ before only — against every set it then ran:
 
 The misses are sets the tracker thought went back but were raced (23, of which
 11 are 2023's sprint weekends) and new sets opened beyond the count it had left
-(101). (90 races,
+(101). The panel draws the first kind dashed when it happens. (90 races,
 2026-11-13; before the qualifying rule above: 96.7%, 48 and 101.)
 
 **What it is for.** The strategy model's plans assume new tyres. With the sets
@@ -1568,22 +1606,26 @@ The race simulator uses the same sets; see **The tyres the car has** below.
 
 Five minutes, in this order, each step answering a question the last one raises.
 
-**1. A race, replayed.** Open Racecraft and pick a race. The circuit, the gaps and the
-tyres all run off one clock: press **Timing**, **Trace** and **Tyres** while it plays, and
-the same car is in the same place in each of them. That is the check that the data
-underneath is one thing rather than three.
+**1. A race, replayed.** Open Racecraft, pick a race. The
+timing tower, the trace and the track map all run off one clock, and the tower
+agrees with what the tyre panels say a car is on — that is the check that the
+data underneath is one thing rather than three.
 
-**2. What the tyre model says, and what it cannot.** **Tyres** draws the wear each compound
-is expected to have, with every car at the age of its own set. The curves never saw the
-race they are drawn over.
+**2. What the tyre model says, and what it cannot.** The *Tyre model* tab draws
+modelled wear against what that race's tyres actually did. The line never saw
+the race it is drawn over. The panel names how many races it was fitted on, and
+which Pirelli compound each label was that weekend.
 
-**3. A race that was not driven.** **What if** ranks plans in seconds, with safety cars left
-out and counted in. Move a stop and watch the price. The seconds understate how bad a bad
-plan is, because they cannot see a car rejoining into traffic.
+**3. Three answers to one question.** The *Strategy* tab ranks plans in seconds,
+then with safety cars allowed for, then in finishing positions. The three
+disagree, and the interesting part is where: the seconds ranking understates how
+bad a bad plan is, because it cannot see a car rejoining into traffic.
 
-**4. The tyres that car actually had.** A plan that needs a set the driver no longer had
-says so and moves to the end. At Baku 2025, Hadjar had no new set at all, and his best
-plan is not the best plan on new tyres.
+**4. The tyres that car actually had.** *In places* races the sets the car held
+at the start — click through the grid slots by driver name. At Baku 2025 from
+P8, Hadjar had no new set at all, and his best plan is not the best plan on new
+tyres. The *Tyre sets* tab shows where that came from, set by set, following the
+clock.
 
 **5. What none of it can do.** `python scripts/validate_race.py prior`:
 predicting a finishing order, held out, is level with predicting the starting
@@ -1663,15 +1705,12 @@ src/racecraft/
   model/compounds.py       Pirelli's nominations, from pirelli_compounds.csv
   model/cli.py             racecraft-analyse
   app/main.py              racecraft: the desktop app, its window and shutdown
-  look.py                  which view and which colours, kept in look.txt
   app/server.py            the API on a port the system picks
   app/instance.py          one app at a time; a second launch focuses the first
   app/autosync.py          the sync button pressed every fifteen minutes
   app/shortcuts.py         Desktop and Start menu icons
 tests/                     offline tests, no network
-web/                       the interface: TypeScript, WebGL, Vite (npm test, npm run build);
-                           its folders are under Replay interface above; the simple view
-                           is in src/simple (React)
+web/                       React + Vite interface (npm test, npm run build)
 .github/ISSUE_TEMPLATE/    the forms for a wrong number, a problem and an idea
 ```
 
@@ -1761,8 +1800,9 @@ Track temperature has the expected sign, about +0.009 s/lap per 10 °C hotter,
 but too weakly to help out of sample. And last season's visit makes it worse,
 which is the previous finding again from another side.
 
-So the table is served (`compounds` in `/insight`) and not fitted on. What the 4× gap
-between the error and the noise *is*, none of these explain.
+So the table is shown — the tyre model and the sets tab say which compound each
+label was — and not fitted on. What the 4× gap between the error and the noise
+*is*, none of these explain.
 
 ### A used set's own history is at the edge of what the data can see
 
@@ -1801,7 +1841,7 @@ carried into each stint taken as counted, halved, and ignored:
 The shape survives — one stop, medium then hard, in every case — and the stop
 lap does not, moving nine laps across an assumption the data cannot settle. The
 gaps between those plans are around two tenths of a place against an error bar
-of 0.17, which is why the answer says which plans are tied and what track
+of 0.17, which is why the panel shows which plans are tied and what track
 position costs rather than naming a lap and standing on it.
 
 ### The 1.5 degradation scale was already right

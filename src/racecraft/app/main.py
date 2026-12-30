@@ -39,7 +39,6 @@ from racecraft.app import instance, shortcuts
 from racecraft.app.autosync import AutoSync
 from racecraft.app.server import ServerThread, bound_socket
 from racecraft.app.windows import FeatureWindows
-from racecraft.look import LOOKS, look
 
 log = logging.getLogger("racecraft.app")
 
@@ -48,25 +47,18 @@ ICON = (resources.bundle_dir() / "racecraft" / "app" / "racecraft.ico" if resour
         else Path(__file__).with_name("racecraft.ico"))
 READY_TIMEOUT_S = 60
 
-def plain_page(body: str) -> str:
-    """A page for the time without the interface, on the same ground."""
-    ground, ink = LOOKS[look()]
-    return f"""<!doctype html><html><head><meta charset="utf-8"><style>
-html,body{{margin:0;height:100%;background:{ground};color:{ink};font:15px/1.6 "Segoe UI",system-ui,sans-serif}}
-div{{position:fixed;left:50%;top:46%;translate:-50% -50%;max-width:560px;text-align:center}}
-section{{display:flex;gap:12px;background:#121715;border-radius:16px;padding:16px;margin:0 auto 16px;width:max-content}}
-i{{display:grid;gap:9px}} i:before,i:after{{content:"";width:34px;height:34px;border-radius:50%;background:#33120d}}
-</style></head><body><div>{body}</div></body></html>"""
+STARTING = """<!doctype html><html><head><meta charset="utf-8"><style>
+html,body{margin:0;height:100%;background:#0A0A0C;color:#a8b4c1;
+font:14px/1.5 "Segoe UI",system-ui,sans-serif;display:flex;align-items:center;justify-content:center}
+b{display:block;color:#ff7a33;font:700 18px "Segoe UI";letter-spacing:.3em;margin-bottom:.4em}
+</style></head><body><div><b>RACECRAFT</b>Starting… loading the lake and the models.</div></body></html>"""
 
-
-def starting() -> str:
-    """Five dark lamps, where the page lights its own a moment later."""
-    return plain_page("<section><i></i><i></i><i></i><i></i><i></i></section><b>Racecraft</b>")
-
-
-def failed(reason: str, log_file: Path) -> str:
-    return plain_page(f"<b>Racecraft could not start.</b><br>{html.escape(reason)}<br><br>"
-                      f"The details are in {html.escape(str(log_file))}")
+FAILED = """<!doctype html><html><head><meta charset="utf-8"><style>
+html,body{{margin:0;height:100%;background:#0A0A0C;color:#e4e9ef;
+font:14px/1.6 "Segoe UI",system-ui,sans-serif;display:flex;align-items:center;justify-content:center}}
+div{{max-width:560px;padding:24px}} b{{color:#f0656a}} code{{color:#a8b4c1}}
+</style></head><body><div><b>Racecraft could not start.</b><br>{reason}<br><br>
+<code>The details are in {log}</code></div></body></html>"""
 
 
 # ------------------------------------------------------------------ helpers
@@ -217,8 +209,8 @@ def _open_window(webview, sock, parts: dict, log_file) -> None:
     """Show the window and serve the app into it; returns when the window closes."""
     set_app_identity()
     webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
-    window = webview.create_window(TITLE, html=starting(), width=1440, height=900,
-                                   min_size=(1024, 700), background_color=LOOKS[look()][0])
+    window = webview.create_window(TITLE, html=STARTING, width=1440, height=900,
+                                   min_size=(1024, 700), background_color="#0A0A0C")
     window.events.shown += lambda: set_window_icon(window)
 
     def boot() -> None:
@@ -244,8 +236,7 @@ def _open_window(webview, sock, parts: dict, log_file) -> None:
             # own window.open would land in the system browser. They follow the
             # replay, so they close with it.
             features = FeatureWindows(server.url, webview.create_window,
-                                      on_created=lambda w: _give_icon(w), bring_forward=bring_to_front,
-                                      ground=lambda: LOOKS[look()][0])
+                                      on_created=lambda w: _give_icon(w), bring_forward=bring_to_front)
 
             def open_window(feature: str, session: str) -> dict:
                 try:
@@ -253,13 +244,7 @@ def _open_window(webview, sock, parts: dict, log_file) -> None:
                 except ValueError as error:
                     raise HTTPException(status_code=400, detail=str(error)) from None
 
-            def close_windows() -> dict:
-                """The other view was chosen: its windows show other screens (D-048)."""
-                features.close_all()
-                return {"ok": True}
-
             api.add_api_route("/api/app/window", open_window, methods=["POST"])
-            api.add_api_route("/api/app/windows/close", close_windows, methods=["POST"])
             window.events.closed += features.close_all
             server.start()
             if not wait_until_ready(server.url):
@@ -274,7 +259,8 @@ def _open_window(webview, sock, parts: dict, log_file) -> None:
             threading.Thread(target=recorder.watch, name="racecraft-live", daemon=True).start()
         except Exception as error:
             log.exception("could not start")
-            window.load_html(failed(f"{type(error).__name__}: {error}", log_file))
+            window.load_html(FAILED.format(reason=html.escape(f"{type(error).__name__}: {error}"),
+                                           log=html.escape(str(log_file))))
 
     # Not private: private mode wipes the WebView2 profile at exit, which lost the
     # saved panel layout on every restart, and each window would have had a

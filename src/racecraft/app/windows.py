@@ -1,10 +1,10 @@
 """
-Feature windows: any screen in a window of its own.
+Feature windows: each analysis feature in a window of its own.
 
-The main window keeps the clock. A window of its own (the timing, the race
-trace, the strategy, ...) shows the same session at the same moment and
+The replay window keeps the clock. A feature window (the timing tower, the race
+trace, the strategy board, ...) shows the same session at the same moment and
 follows it as it plays; the two talk over a BroadcastChannel in the page
-(web/src/ui/windows.ts), which works because every window shares one WebView2
+(web/src/sync.ts), which works because every window shares one WebView2
 profile (see `webview.start(private_mode=False, ...)` in main.py).
 
 They have to be opened from here rather than by the page: pywebview hands a
@@ -25,29 +25,22 @@ from urllib.parse import urlencode
 
 log = logging.getLogger(__name__)
 
-# The screens a window can hold, and their names. The page has the same list
-# (web/src/views/index.ts); anything else is refused before a window is made. The
-# simple view (web/src/simple/features.ts) calls three of them by another name.
+# The features a window can hold, and their titles. The page has the same list
+# (web/src/features.ts); anything else is refused before a window is made.
 FEATURES: dict[str, str] = {
-    "replay": "Replay",
-    "timing": "Timing",
-    "trace": "Trace",
-    "pedals": "Pedals",
-    "review": "Review",
-    "driver": "Driver",
+    "tower": "Timing tower",
+    "trace": "Race trace",
+    "pedals": "Pedals and speed",
     "strategy": "Strategy",
-    "whatif": "What if",
     "tyres": "Tyres",
-    "prediction": "Prediction",
+    "prediction": "Race prediction",
     "stewards": "Stewards",
     "standings": "Standings",
     "crews": "Pit crews",
-    "mates": "Teammates",
-    "starts": "Starts",
-    "quali": "Qualifying",
-    "tower": "Timing tower",
     "teammates": "Teammates",
+    "starts": "Starts",
     "qualifying": "Qualifying laps",
+    "review": "Race review",
 }
 
 # A lake session code (2024_01_R) or the live key: nothing that could reach a URL oddly.
@@ -59,13 +52,11 @@ class FeatureWindows:
 
     def __init__(self, base_url: str, create: Callable[..., Any],
                  on_created: Callable[[Any], None] | None = None,
-                 bring_forward: Callable[[Any], None] | None = None,
-                 ground: Callable[[], str] = lambda: "#EFECE4") -> None:
+                 bring_forward: Callable[[Any], None] | None = None) -> None:
         self.base_url = base_url.rstrip("/")
         self._create = create
         self._on_created = on_created or (lambda window: None)
         self._bring_forward = bring_forward or (lambda window: None)
-        self._ground = ground                        # the colour a window has before its page is there
         self._open: dict[str, Any] = {}
         self._lock = threading.Lock()
 
@@ -87,7 +78,7 @@ class FeatureWindows:
             url = f"{self.base_url}/?{urlencode({'feature': feature, 'session': session})}"
             window = self._create(f"Racecraft · {FEATURES[feature]}", url,
                                   width=1280, height=860, min_size=(640, 420),
-                                  background_color=self._ground())
+                                  background_color="#0A0A0C")
             self._open[feature] = window
         try:
             window.events.closed += lambda: self._forget(feature, window)

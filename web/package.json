@@ -10,8 +10,6 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@fontsource-variable/google-sans-flex": "6.0.0",
-    "@fontsource-variable/science-gothic": "6.0.0",
     "@fontsource/inter": "5.3.0",
     "@fontsource/jetbrains-mono": "5.3.0",
     "@fontsource/titillium-web": "5.3.0",

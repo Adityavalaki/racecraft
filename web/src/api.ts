@@ -22,94 +22,206 @@ export interface Driver {
   status: string | null;
 }
 
-/** One car in the whole-session answer. Its lists have one entry for each lap from the first; null where the feed lost it. */
-export interface ReplayDriver {
-  number: number;
-  code: string;
-  name: string;
-  team: string;
-  color: string | null;
-  /** 0 is a start from the pit lane; null outside races */
-  grid: number | null;
-  position: number | null;
-  classified: string | null;
-  status: string;
-  start: (number | null)[];
-  end: (number | null)[];
-  /** a letter for each lap: S, M, H, I, W or ? */
-  tyre: string;
-  age: (number | null)[];
-  time: (number | null)[];
-  sectors: (number | null)[][];
-  place: (number | null)[];
-  /** laps that ended in the pits, and laps whose time was deleted */
-  pit: number[];
-  deleted: number[];
-  /** where nobody races: from when to when it was on the track. Between them it is in its garage */
-  runs: [out: number, back: number][] | null;
-  /** when it moved for the last time */
-  stopped: number | null;
-  /** how many metres it came on a last lap that it never finished */
-  reached_m?: number | null;
-  /** the fastest lap with telemetry, at 212 even steps of distance from line to line */
-  trace: { lap: number; time: number; t: number[]; speed: number[]; throttle: number[]; brake: number[];
-           gear: number[] } | null;
+export interface SessionInfo {
+  session: Record<string, unknown> & { event_name: string; session_name: string; location: string };
+  t_start: number;
+  t_end: number;
+  total_laps: number | null;
+  drivers: Driver[];
+  outline: [number, number][];
+  bounds: { min_x: number; max_x: number; min_y: number; max_y: number } | Record<string, never>;
+  has_position_data: boolean;
+  /** Every change of track status in the session: 1 clear, 2 yellow, 4 SC, 5 red, 6 VSC, 7 VSC ending. */
+  track_status?: { t: number; status: string; message: string }[];
+  /**
+   * Where DRS opens, as [first, last] indices into `outline` (first > last
+   * wraps past the start line). Empty for 2026 (no DRS) and for live.
+   */
+  drs_zones?: [number, number][];
+  /** 2026 on: race control switches overtake mode, the successor to DRS. */
+  has_overtake?: boolean;
+  /** Where each table came from, e.g. { table_name: "laps", source: "OpenF1 + TracingInsights" }. */
+  sources?: { table_name: string; source: string }[];
+}
+
+/** The weather expected at a session's start: forecast if upcoming, else as archived then. */
+export interface SessionForecast {
+  session: "Race" | "Sprint";
+  starts_utc: string;
+  upcoming: boolean;
+  rain_chance: number | null;
+  rain_mm: number | null;
+  air_temp: number | null;
+  wind_kmh: number | null;
+}
+
+export interface WeekendForecast {
+  event: string;
+  circuit: string;
+  forecasts: SessionForecast[];
+  /** Open-Meteo's licence asks for this line wherever the data is shown. */
+  credit: string;
+}
+
+/** The three kinds of race control message. */
+export type Topic = "stewards" | "track" | "noise";
+
+/** How far along one thing the stewards are looking at has got. */
+export interface Incident {
+  stage: "noted" | "investigating" | "cleared" | "penalised";
+  reason: string | null;
+  cars: number[];
+  opened_t: number;
+  updated_t: number;
+}
+
+/** One race control message, read rather than raw. */
+export interface RaceControlEvent {
+  t: number;
+  lap: number | null;
+  kind: string;
+  seconds: number | null;
+  reason: string | null;
+  cars: number[];
+  incident: string | null;
+  /** True when the message carries a verdict, which is what makes it the stewards'. */
+  stewards: boolean;
+  /** Which list it belongs in. See `api/penalties.Event.topic`. */
+  topic: Topic;
+  message: string;
+  category?: string | null;
+  flag?: string | null;
+  scope?: string | null;
 }
 
 /**
- * Everything about a session that does not change while it is replayed, in one answer. Times are seconds from the start of a
- * race, or of the session where nobody races; add `t0` for the session time the other requests want.
+ * What race control has said about one car, as of the clock's current time.
+ *
+ * `pending_s` is time the car still has to serve and `served_s` time it has;
+ * `awarded_s` is the two together. Everything here is recomputed at each `t`,
+ * so scrubbing back shows what was known then.
  */
-export interface Replay {
-  session_key: string;
-  session: { year: number | null; round: number | null; event_name: string; session_name: string; location: string;
-             date_utc: string | null };
-  sources: string[];
-  /** whether `/frames` has positions of the cars */
-  positions: boolean;
-  t0: number;
-  end: number;
-  /** when Racecraft joined a live session that was already going */
-  joined?: number | null;
-  laps: number;
-  /** even steps round the lap, in tenths of a metre, without the point that would close it */
-  track: { length_m: number | null; rotation_deg: number; x: number[]; y: number[]; z: number[] };
-  /** at: share of the lap */
-  corners: { name: string; x: number; y: number; at: number }[];
-  drivers: ReplayDriver[];
-  /** when each part of a qualifying began; empty for every other session */
-  parts: number[];
-  messages: [t: number, lap: number | null, kind: string, reason: string | null, codes: string[], flag: string | null,
-             text: string][];
-  /** [t, air, track, humidity, wind in m/s, 1 is rain] */
-  weather: number[][];
-  yellow: [from: number, to: number, lap: number | null, sectors: number[]][];
-  neutral: [from: number, to: number, kind: "sc" | "vsc" | "red"][];
-  /** each change: grip 1 is low, overtake 1 is on */
-  grip: [t: number, low: number][];
-  overtake: [t: number, on: number][];
+export interface DriverPenalties {
+  driver_number: number;
+  pending_s: number;
+  served_s: number;
+  awarded_s: number;
+  stop_go: number;
+  drive_through: number;
+  penalties: number;
+  laps_deleted: number;
+  black_and_white: number;
+  reprimands: number;
+  warnings: number;
+  disqualified: boolean;
+  under_investigation: number;
+  noted: number;
+  cleared: number;
+  outstanding: boolean;
+  incidents: Incident[];
+  events: RaceControlEvent[];
 }
 
-/** A weekend in the calendar. No sessions: it was raced, but is not on this computer. */
-export interface CalendarWeekend {
-  round: number;
-  /** without "Grand Prix" */
-  name: string;
-  circuit: string;
-  date: string;
-  laps: number | null;
-  sessions: string[];
+export interface DriverTiming {
+  driver_number: number;
+  abbreviation: string | null;
+  team_name: string | null;
+  team_color: string | null;
+  position: number;
+  status: "racing" | "out" | "finished" | "not_started";
+  laps_completed: number;
+  gap_to_leader_s: number | null;
+  gap_text: string;
+  interval_s: number | null;
+  interval_text: string;
+  laps_down: number;
+  last_lap_s: number | null;
+  best_lap_s: number | null;
+  is_session_best: boolean;
+  is_personal_best: boolean;
+  compound: string | null;
+  tyre_life: number | null;
+  laps_in_stint: number | null;
+  stops: number;
+  sectors: SectorTime[];
+  /** null when race control has said nothing about this car yet. */
+  penalties: DriverPenalties | null;
+  /**
+   * Overtake mode (2026 on), estimated from the timing interval: null for a
+   * session without it.
+   */
+  overtake?: "eligible" | "not_eligible" | "disabled" | null;
 }
 
-export interface Calendar {
-  seasons: { year: number; weekends: CalendarWeekend[] }[];
-  /** each circuit's shape as points in a box of 100, turned as maps show it */
-  outlines: Record<string, [number, number][]>;
+export interface SectorTime {
+  sector: number;
+  seconds: number | null;
+  state: "session_best" | "personal_best" | "normal" | "none";
+}
+
+export interface BestSector {
+  sector: number;
+  seconds: number | null;
+  driver_number: number | null;
+  driver: string | null;
+}
+
+export interface CarState {
+  x: number | null;
+  y: number | null;
+  speed?: number | null;
+  gear?: number | null;
+  throttle?: number | null;
+  brake?: number | null;
+  drs?: number | null;
+  rpm?: number | null;
+}
+
+export interface SessionState {
+  t: number;
+  leader_lap: number;
+  best_sectors: BestSector[];
+  ideal_lap_s: number | null;
+  drivers: DriverTiming[];
+  cars: Record<string, CarState>;
+  track_status: { status: string; message: string } | null;
+  weather: {
+    air_temp: number | null;
+    track_temp: number | null;
+    rainfall: boolean | null;
+    wind_speed?: number | null;
+  } | null;
+  /**
+   * Where to draw the safety car while it is out: simulated, about 500 m ahead
+   * of the leader, because F1 publishes no position for it.
+   */
+  safety_car?: { x: number; y: number; simulated: true } | null;
+  /** Whether race control has overtake mode on; null for a session without it. */
+  overtake?: { enabled: boolean } | null;
 }
 
 export interface Frames {
   t: number[];
   drivers: Record<string, { x: (number | null)[]; y: (number | null)[] }>;
+}
+
+export interface LapSeries {
+  driver_number: number;
+  abbreviation: string | null;
+  team_color: string | null;
+  laps: number[];
+  gap_to_leader_s: (number | null)[];
+  /** Classified position on that lap, from the feed. Null where it is missing. */
+  position: (number | null)[];
+  lap_time_s: (number | null)[];
+  compound: (string | null)[];
+  pit_in: boolean[];
+}
+
+export interface LapChart {
+  drivers: LapSeries[];
+  /** When the leader completed each lap, so the clock can jump to a lap exactly. */
+  leader_crossings: { laps: number[]; t: number[] };
 }
 
 export interface PitLoss {
@@ -174,6 +286,94 @@ export interface RiskyPlan {
   cheap_stop_share: number;
   stop_laps: number[];
   behind_best_s: number;
+}
+
+/** One plan, raced against the whole field many times over. */
+export interface PlaceRow {
+  plan: string;
+  stops: number;
+  stop_laps: number[];
+  mean_finish: number;
+  /** Standard error of the mean finish: most plans sit inside each other's. */
+  std_error: number;
+  median_finish: number;
+  best: number;
+  worst: number;
+  podium_share: number;
+  points_share: number;
+  gained: number;
+  behind_best: number;
+  /** Indistinguishable from the best plan at these run counts. */
+  within_noise: boolean;
+  /** Laps already on the set each stint starts on; all zeros on new tyres. */
+  start_ages: number[];
+  on_used_sets: boolean;
+  expected_s?: number;
+  green_s?: number;
+}
+
+/** What one car had in the garage when the race started. */
+export interface TyreStock {
+  driver: string;
+  driver_number: number;
+  grid: number | null;
+  left: Record<string, { new: number; used: number[] }>;
+  sets: number;
+  notes: string[];
+}
+
+export interface PlacesAnswer {
+  session_key: string;
+  grid: number;
+  runs: number;
+  /** "car" when the sets that car actually had were raced, "new" for fresh ones. */
+  tyres: "car" | "new";
+  stock: TyreStock | null;
+  /** Who started in each grid slot, when the race is in the lake. */
+  grid_drivers: Record<string, string>;
+  inputs: {
+    circuit: string;
+    season: number;
+    event_name: string;
+    total_laps: number;
+    /** Fitted only on races that started before this one. */
+    held_out: boolean;
+    target_session: string | null;
+    cutoff: string | null;
+    fitted_on_count: number;
+    pit_loss_s: number;
+    pit_stops: number;
+    periods_per_race: number;
+    passes_per_race: number;
+    following: {
+      measured: boolean;
+      penalties: { under_s: number; seconds: number }[];
+      races: number;
+      detail: string;
+    };
+    notes: string[];
+  };
+  study: {
+    grid: number;
+    plans: PlaceRow[];
+    cheapest_in_seconds: string | null;
+    best_in_places: string | null;
+    field_plan: string;
+    field_stop_window: [number, number];
+    field_draws: number;
+    stock: Record<string, { new: number; used: number[] }> | null;
+    /** Plans the car had no sets for, and why. */
+    dropped: { plan: string; reason: string }[];
+  };
+  verdict: {
+    cheapest_in_seconds: string;
+    best_in_places: string;
+    agree: boolean;
+    tied: string[];
+    price: { plan: string; instead_of: string; extra_seconds: number; places_gained: number } | null;
+    bad_plan: { plan: string; extra_seconds: number; places_lost: number } | null;
+  };
+  omissions: string[];
 }
 
 /** {"HARD": "C3", "MEDIUM": "C4", "SOFT": "C5", source}: Pirelli's nomination for a race. */
@@ -272,8 +472,6 @@ export interface DriverStints {
 
 export interface LiveStatus {
   attached: boolean;
-  /** A session is being recorded at this moment. */
-  now: boolean;
   recording: string | null;
   bytes?: number;
   laps?: number;
@@ -347,12 +545,6 @@ export interface Insight {
   plans: Plan[];
   plans_with_risk: RiskyPlan[];
   plans_unavailable?: string;
-  /** The fewest stops the rules allow in this race. */
-  min_stops?: number;
-  /** The most laps a set may do, in a race with such a limit. */
-  max_stint?: number | null;
-  /** When in a race safety cars come, as a weight for each tenth of it. */
-  neutralisation_profile: number[];
   /** Set when the session is not a race, so nothing observed is comparable. */
   observed_unavailable?: string;
   stints: DriverStints[];
@@ -407,6 +599,7 @@ export interface PredictionScore {
   logloss_win: number;
 }
 
+/** The weekend's race, predicted from before it started; with the result once there is one. */
 /** One Grand Prix finish in a driver's form strip: the place, or why there was none ("R", "D", ...). */
 export interface StandingsFinish {
   round: number;
@@ -443,8 +636,6 @@ export interface ConstructorStanding {
   wins: number;
   podiums: number;
   drivers: { abbreviation: string; points: number }[];
-  /** Points scored each round, lined up with `Standings.rounds`. */
-  points_by_round?: number[];
 }
 
 export type StandingsMoment = "before" | "after";
@@ -687,9 +878,14 @@ export interface PitCrews {
   session_stops: PitLaneTrip[];
 }
 
+/** A weekend's sessions in the lake, in running order, and whether it has a sprint. */
+export interface WeekendInfo {
+  sessions: string[];
+  sprint: boolean;
+}
+
 export type PredictionKind = "race" | "sprint";
 
-/** The weekend's race, predicted from before it started; with the result once there is one. */
 export interface Prediction {
   race_key: string;
   /** The weekend's Grand Prix or its sprint; predictions saved before sprints were predicted say "race". */
@@ -745,6 +941,25 @@ export interface LapTrace {
   summary: { top_speed: number; min_speed: number; full_throttle_share: number; braking_share: number; brake_zones: number };
 }
 
+/** The last half-minute of one car, by time: t runs from -seconds to 0. */
+export interface RecentTrace {
+  driver_number: number;
+  seconds: number;
+  t: number[];
+  speed: (number | null)[];
+  throttle: (number | null)[];
+  brake: (boolean | null)[];
+  gear: (number | null)[];
+  rpm?: (number | null)[];
+}
+
+export interface LapComparison {
+  subject: LapTrace;
+  reference: LapTrace;
+  /** Positive where the subject is behind. */
+  delta: { distance: number[]; delta_s: number[]; final_s: number | null };
+}
+
 /** When each car is best off stopping, and who can jump whom, at a moment in a race. */
 export interface PitWindows {
   session_key: string;
@@ -774,13 +989,13 @@ export interface PitWindows {
 
 async function failure(response: Response): Promise<HttpError> {
   const detail = await response.json().catch(() => ({ detail: response.statusText }));
-  return new HttpError(harmless(detail.detail) ?? `request failed: ${response.status}`, response.status);
+  return new HttpError(detail.detail ?? `request failed: ${response.status}`, response.status);
 }
 
 async function post<T>(path: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(path, { method: "POST", signal });
   if (!response.ok) throw await failure(response);
-  return harmless((await response.json()) as T);
+  return (await response.json()) as T;
 }
 
 /**
@@ -815,35 +1030,60 @@ function shared<T>(key: string, path: string, signal?: AbortSignal): Promise<T> 
 }
 
 /**
- * Outside words go into HTML that is put together from strings (names from the timing feed, what race control wrote, events),
- * so the characters that could start a tag or end an attribute are swapped for their printed forms as the answer comes in.
- * An & alone is harmless: what it spells is only ever text.
+ * Fetches a session's season screens ahead, one at a time so the replay stays smooth, and for a
+ * race as they will be at the flag too; each then opens at once. Stops when `signal` says the
+ * session changed, or a quick run through sessions would stack up work for ones nobody is watching.
  */
-const PRINTED: Record<string, string> = { "<": "\u2039", ">": "\u203a", '"': "\u201d", "'": "\u2019", "`": "\u2019" };
-export function harmless<T>(value: T): T {
-  if (typeof value === "string") return value.replace(/[<>"'`]/g, (c) => PRINTED[c]!) as T;
-  if (Array.isArray(value)) return value.map(harmless) as T;
-  if (value === null || typeof value !== "object") return value;
-  return Object.fromEntries(Object.entries(value).map(([k, v]) => [harmless(k), harmless(v)])) as T;
+export async function prefetchSeason(key: string, signal?: AbortSignal): Promise<void> {
+  const moments: StandingsMoment[] = /_(R|S)$/.test(key) ? ["before", "after"] : ["before"];
+  const steps: (() => Promise<unknown>)[] = [
+    () => api.qualifying(key, "before", "Q"), () => api.tyreSets(key),
+    ...moments.flatMap((m) => [
+      () => api.standings(key, m), () => api.title(key, m), () => api.pitCrews(key, m),
+      () => api.teammates(key, m), () => api.starts(key, m), () => api.raceReview(key, m),
+    ]),
+  ];
+  for (const step of steps) {
+    if (signal?.aborted) return;
+    await step().catch(() => undefined);
+  }
 }
 
 async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(path, { signal });
   if (!response.ok) throw await failure(response);
-  return harmless((await response.json()) as T);
+  return (await response.json()) as T;
 }
 
 export const api = {
   sessions: (signal?: AbortSignal) => get<SessionSummary[]>("/api/sessions", signal),
-  /** Every weekend since the first season covered, with the sessions this computer has, and each circuit's shape. */
-  calendar: (signal?: AbortSignal) => get<Calendar>("/api/calendar", signal),
-  /** The whole of a session that does not change while it is replayed. */
-  replay: (key: string, signal?: AbortSignal) => get<Replay>(`/api/sessions/${key}/replay`, signal),
+  info: (key: string, signal?: AbortSignal) => get<SessionInfo>(`/api/sessions/${key}`, signal),
+  state: (key: string, t: number, signal?: AbortSignal) =>
+    get<SessionState>(`/api/sessions/${key}/state?t=${t.toFixed(2)}`, signal),
   frames: (key: string, start: number, end: number, hz: number, signal?: AbortSignal) =>
     get<Frames>(`/api/sessions/${key}/frames?start=${start.toFixed(2)}&end=${end.toFixed(2)}&hz=${hz}`, signal),
+  laps: (key: string, signal?: AbortSignal) =>
+    get<LapChart>(`/api/sessions/${key}/laps`, signal),
   /** Slow the first time a season is asked for — the server fits it — then cached. */
   insight: (key: string, signal?: AbortSignal) =>
     get<Insight>(`/api/sessions/${key}/insight`, signal),
+  /**
+   * Race control up to `t`, newest first. Follows the clock like everything else.
+   *
+   * `topic` picks one of "stewards" (verdicts), "track" (safety car, flags, pit
+   * exit, DRS, conditions) or "noise" (blue and sector flags); omit it for all
+   * three. Filtering server-side matters — the limit is applied after it, so
+   * asking for the stewards' last twenty gets twenty of theirs.
+   */
+  messages: (key: string, t: number, limit = 40, topic?: Topic, signal?: AbortSignal) =>
+    get<RaceControlEvent[]>(
+      `/api/sessions/${key}/messages?until=${t.toFixed(2)}&limit=${limit}` +
+        (topic === undefined ? "" : `&topic=${topic}`),
+      signal,
+    ),
+  /** Slow the first time for a race and grid slot — a few thousand races — then cached. */
+  places: (key: string, grid: number, tyres: "car" | "new" = "car", signal?: AbortSignal) =>
+    get<PlacesAnswer>(`/api/sessions/${key}/places?grid=${grid}&tyres=${tyres}`, signal),
   tyreSets: (key: string, signal?: AbortSignal) =>
     shared<TyreSets>(key, `/api/sessions/${key}/tyre-sets`, signal),
   /** Slow the first time for a season (the model is fitted), then quick. */
@@ -855,9 +1095,19 @@ export const api = {
     get<LapTrace>(`/api/sessions/${key}/lap?driver=${driver}`
       + (opts.lap != null ? `&lap=${opts.lap}` : "") + (opts.t != null ? `&t=${opts.t.toFixed(2)}` : "")
       + (opts.orEarlier ? "&or_earlier=true" : ""), signal),
+  recent: (key: string, driver: number, t: number, seconds = 30, signal?: AbortSignal) =>
+    get<RecentTrace>(`/api/sessions/${key}/recent?driver=${driver}&t=${t.toFixed(2)}&seconds=${Math.round(seconds)}`, signal),
+  compare: (key: string, driver: number, ref: number, opts: { lap?: number; refLap?: number; t?: number },
+            signal?: AbortSignal) =>
+    get<LapComparison>(`/api/sessions/${key}/compare?driver=${driver}&ref=${ref}`
+      + (opts.lap != null ? `&lap=${opts.lap}` : "") + (opts.refLap != null ? `&ref_lap=${opts.refLap}` : "")
+      + (opts.t != null ? `&t=${opts.t.toFixed(2)}` : ""), signal),
   /** Twenty seconds the first time for a weekend, then saved for good. */
   prediction: (key: string, kind: PredictionKind, signal?: AbortSignal) =>
     get<Prediction>(`/api/sessions/${key}/prediction${kind === "sprint" ? "?kind=sprint" : ""}`, signal),
+  weekend: (key: string, signal?: AbortSignal) => get<WeekendInfo>(`/api/sessions/${key}/weekend`, signal),
+  /** The weekend's race (and sprint) forecast at the circuit, from Open-Meteo. */
+  forecast: (key: string, signal?: AbortSignal) => get<WeekendForecast>(`/api/sessions/${key}/forecast`, signal),
   /** The season's championships, from results before this session (or with it, `after`). */
   standings: (key: string, moment: StandingsMoment, signal?: AbortSignal) =>
     shared<Standings>(key, `/api/sessions/${key}/standings?moment=${moment}`, signal),
@@ -874,7 +1124,6 @@ export const api = {
   /** A few seconds the first time for a season: the rest of it is simulated. */
   title: (key: string, moment: StandingsMoment, signal?: AbortSignal) =>
     shared<TitleOdds>(key, `/api/sessions/${key}/title?moment=${moment}`, signal),
-  live: () => get<LiveStatus>("/api/live"),
   /** Points live at the newest recording. Attaching again to the same one changes nothing. */
   liveAttach: (signal?: AbortSignal) => post<LiveStatus>("/api/live/attach", signal),
   /** Starts a sync of what was chosen, or reports the one running. */
@@ -883,4 +1132,45 @@ export const api = {
   dataChoice: () => get<{ choice: DataChoice | null; ask: boolean }>("/api/data-choice"),
   /** Saves how much to download and begins. */
   chooseData: (choice: DataChoice) => post<SyncStatus>(`/api/data-choice?choice=${choice}`),
+};
+
+/** 92.608 -> "1:32.608", the way lap times are always written. */
+export function formatLapTime(seconds: number | null | undefined): string {
+  if (seconds === null || seconds === undefined || !Number.isFinite(seconds)) return "—";
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds - minutes * 60;
+  return minutes > 0 ? `${minutes}:${rest.toFixed(3).padStart(6, "0")}` : rest.toFixed(3);
+}
+
+/** A sector time: shorter than a lap, so no minutes. */
+export function formatSector(seconds: number | null | undefined): string {
+  return seconds === null || seconds === undefined || !Number.isFinite(seconds) ? "—" : seconds.toFixed(3);
+}
+
+/** Session time as a clock, for the scrubber. */
+export function formatClock(seconds: number): string {
+  const sign = seconds < 0 ? "-" : "";
+  const total = Math.abs(Math.floor(seconds));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  return `${sign}${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
+export const COMPOUND_COLORS: Record<string, string> = {
+  SOFT: "#FF3B30",
+  MEDIUM: "#FFD60A",
+  HARD: "#F2F2F2",
+  INTERMEDIATE: "#3DD68C",
+  WET: "#3E8EF7",
+};
+
+/** Track status codes from the feed, as the flag bar shows them. */
+export const TRACK_STATUS: Record<string, { label: string; color: string }> = {
+  "1": { label: "TRACK CLEAR", color: "#2ecc71" },
+  "2": { label: "YELLOW FLAG", color: "#f2c53d" },
+  "4": { label: "SAFETY CAR", color: "#f2c53d" },
+  "5": { label: "RED FLAG", color: "#e8323c" },
+  "6": { label: "VIRTUAL SAFETY CAR", color: "#f2c53d" },
+  "7": { label: "VSC ENDING", color: "#f2c53d" },
 };

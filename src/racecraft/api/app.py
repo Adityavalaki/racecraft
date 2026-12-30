@@ -27,11 +27,10 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from racecraft import look, resources
-from racecraft.api import calendar_view
+from racecraft import resources
 from racecraft.api import forecast
 from racecraft.api import guard
 from racecraft.api import insight
@@ -39,7 +38,6 @@ from racecraft.api import live_store
 from racecraft.api import pit_view
 from racecraft.api import places_view
 from racecraft.api import prediction_view
-from racecraft.api import replay_view
 from racecraft.api import session as session_store
 from racecraft.api import sync_view
 from racecraft.api import telemetry
@@ -104,21 +102,9 @@ def list_sessions(year: int | None = None, session: str | None = None,
     return out
 
 
-@app.get("/api/calendar")
-def calendar() -> dict:
-    """Every weekend by season, the sessions of it that are here, and the shape of each circuit. See `calendar_view`."""
-    return calendar_view.weekends()
-
-
 @app.get("/api/sessions/{session_key}")
 def session_info(session_key: str) -> dict:
     return _load(session_key).info()
-
-
-@app.get("/api/sessions/{session_key}/replay")
-def session_replay(session_key: str) -> Response:
-    """Everything about a session that does not change while it is replayed, in one answer. See `replay_view`."""
-    return Response(replay_view.encoded(_load(session_key)), media_type="application/json")
 
 
 @app.get("/api/sessions/{session_key}/state")
@@ -507,12 +493,6 @@ def data_choice_set(choice: Literal["last5", "season", "everything"] = Query(...
     return sync_view.choose(choice)
 
 
-@app.post("/api/app/look")
-def keep_look(name: str = Query(...)) -> dict:
-    """Light, dark or simple: the view that `/` answers with from now on."""
-    return look.keep_look(name)
-
-
 @app.get("/api/live")
 def live_status() -> dict:
     """Whether live is attached to a recording, and what it has read from it; now: it is being written."""
@@ -634,5 +614,5 @@ if WEB_DIST.is_dir():
         # changes them and the browser fetches the new ones — but only if it
         # re-reads this file, which names them. Cached, it keeps asking for the
         # bundle it already has and a rebuild silently does nothing.
-        return FileResponse(WEB_DIST / look.page(),
+        return FileResponse(WEB_DIST / "index.html",
                             headers={"Cache-Control": "no-store, must-revalidate"})

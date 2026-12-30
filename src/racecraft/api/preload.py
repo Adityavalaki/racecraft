@@ -2,8 +2,7 @@
 Work done ahead, when the app starts, so the slow answers are there when asked for.
 
 The latest race's strategy model and the latest weekend's prediction are the two
-answers that take tens of seconds; both then come from disk on later starts, and
-so do the circuit outlines of the race shelf, a few seconds the first time. It
+answers that take tens of seconds; both then come from disk on later starts. It
 runs on a background thread: the app is usable while it works, only a little
 slower, and a failure here costs only the head start.
 """
@@ -13,7 +12,7 @@ from __future__ import annotations
 import logging
 import threading
 
-from racecraft.api import calendar_view, insight, prediction_view
+from racecraft.api import insight, prediction_view
 from racecraft.store.db import connect, has_table
 
 log = logging.getLogger(__name__)
@@ -34,8 +33,7 @@ def run() -> None:
     except Exception:
         log.warning("preload: could not read the lake", exc_info=True)
         return
-    for name, work in (("race shelf", calendar_view.weekends),
-                       ("strategy model", lambda: insight.for_session(race) if race else None),
+    for name, work in (("strategy model", lambda: insight.for_session(race) if race else None),
                        ("prediction", lambda: prediction_view.for_session(latest) if latest else None)):
         try:
             work()

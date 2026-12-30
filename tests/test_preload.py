@@ -24,8 +24,7 @@ def test_a_failing_model_costs_only_the_head_start(monkeypatch):
 
     monkeypatch.setattr(preload, "connect", lambda: None)
     monkeypatch.setattr(preload, "latest_sessions", lambda con: ("2026_18_R", "2026_19_FP1"))
-    monkeypatch.setattr(preload.calendar_view, "weekends", lambda: fails("shelf"))
     monkeypatch.setattr(preload.insight, "for_session", fails)
     monkeypatch.setattr(preload.prediction_view, "for_session", fails)
     preload.run()                                                  # no exception, and the second still tried
-    assert asked == ["shelf", "2026_18_R", "2026_19_FP1"]
+    assert asked == ["2026_18_R", "2026_19_FP1"]

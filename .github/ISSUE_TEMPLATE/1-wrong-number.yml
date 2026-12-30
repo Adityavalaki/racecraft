@@ -18,21 +18,19 @@ body:
       label: On which screen?
       options:
         - Replay
-        - Timing
-        - Trace
-        - Pedals
-        - Review
-        - Driver
+        - Timing tower
+        - Race trace
+        - Pedals and speed
+        - Race review
         - Strategy
-        - What if
         - Tyres
-        - Prediction
+        - Race prediction
         - Stewards
         - Standings
         - Pit crews
         - Teammates
         - Starts
-        - Qualifying
+        - Qualifying laps
     validations:
       required: true
   - type: textarea

@@ -125,15 +125,17 @@ class SessionData:
             before = f"{session_key.rsplit('_', 1)[0]}_{'Q' if self.session_name == 'Race' else 'SQ'}"
             order = con.sql(f"select driver_number, position from results where session_key = '{before}'").df()
             self.drivers["grid_position"] = self.drivers["driver_number"].map(order.set_index("driver_number")["position"])
+        self.drivers = _with_names(self.drivers, self.meta.get("date_utc"), con)
         self.track_status = con.sql(
             f"select t, status, message from track_status where session_key = '{session_key}' order by t").df()
         self.race_control = con.sql(f"""
-            select t, lap, category, flag, scope, sector, message from race_control
+            select t, lap, category, flag, scope, message from race_control
             where session_key = '{session_key}' order by t""").df()
+        self.track_status = _real_red(self.track_status, self.race_control)
         self.weather = con.sql(
-            f"select t, air_temp, track_temp, humidity, rainfall, wind_speed from weather where session_key = '{session_key}' order by t").df()
+            f"select t, air_temp, track_temp, rainfall, wind_speed from weather where session_key = '{session_key}' order by t").df()
 
-        self.position = self._load_channels(con, "pos_data", ["x", "y", "z"])
+        self.position = self._load_channels(con, "pos_data", ["x", "y"])
         # rpm for the dashboards' rev bar: in the schema and filled by both sources.
         self.car = self._load_channels(con, "car_data", ["speed", "gear", "throttle", "brake", "drs", "rpm"])
         # Corner numbers and where they fall along the lap, for the traces.
@@ -187,9 +189,9 @@ class SessionData:
         self.drivers = _drivers_from(tables)
         self.track_status = _ordered(tables.get("track_status"), ["t", "status", "message"])
         self.race_control = _ordered(tables.get("race_control"),
-                                     ["t", "lap", "category", "flag", "scope", "sector", "message"])
+                                     ["t", "lap", "category", "flag", "scope", "message"])
         self.weather = _ordered(tables.get("weather"),
-                                ["t", "air_temp", "track_temp", "humidity", "rainfall", "wind_speed"])
+                                ["t", "air_temp", "track_temp", "rainfall", "wind_speed"])
         self.position = {}
         self.car = {}
         self.markers = tables.get("circuit_markers", _empty(_MARKER_COLUMNS))
@@ -213,7 +215,6 @@ class SessionData:
         until = [v for v in (last, newest) if v is not None and np.isfinite(v)]
         self.t_end = float(max(until)) if until else self.t_start + 1.0
 
-        self.heights: list[float] = []         # of the road, one per outline point, in the feed's tenths of a metre
         self.outline = self._build_outline()
         self.bounds = self._bounds()
         self.drs_zones = self._build_drs_zones()
@@ -297,21 +298,20 @@ class SessionData:
             return []
 
         outline = np.median(np.stack(paths), axis=0)
-        self.heights = [round(float(z), 1) for z in np.nan_to_num(outline[:, 2])]
         outline = np.vstack([outline, outline[:1]])           # close the loop
-        return [[round(float(x), 1), round(float(y), 1)] for x, y, _ in outline]
+        return [[round(float(x), 1), round(float(y), 1)] for x, y in outline]
 
     def _resample_lap(self, lap) -> np.ndarray | None:
-        """One lap's positions and heights at OUTLINE_POINTS even steps of distance, or None if too sparse."""
+        """One lap's positions at OUTLINE_POINTS even steps of distance, or None if too sparse."""
         channel = self.position.get(int(lap["driver_number"]))
         if channel is None or len(channel.t) == 0:
             return None
         mask = (channel.t >= lap["lap_start_t"]) & (channel.t <= lap["lap_end_t"])
         if mask.sum() < 100:
             return None
-        x, y, z = (channel.values[c][mask] for c in ("x", "y", "z"))
+        x, y = channel.values["x"][mask], channel.values["y"][mask]
         finite = np.isfinite(x) & np.isfinite(y)
-        x, y, z = x[finite], y[finite], z[finite]
+        x, y = x[finite], y[finite]
         if len(x) < 100:
             return None
 
@@ -324,7 +324,7 @@ class SessionData:
         if steps.max() > MAX_OUTLINE_STEP_FACTOR * np.median(steps[steps > 0]):
             return None
         even = np.linspace(0, distance[-1], OUTLINE_POINTS, endpoint=False)
-        return np.column_stack([np.interp(even, distance, c) for c in (x, y, z)])
+        return np.column_stack([np.interp(even, distance, c) for c in (x, y)])
 
     def _bounds(self) -> dict[str, float]:
         xs = [c.values["x"] for c in self.position.values() if len(c.t)]
@@ -611,7 +611,33 @@ class SessionData:
 
 
 _LAP_COLUMNS = ["driver_number", "driver", "lap_number", "lap_start_t", "lap_end_t"]
-_MARKER_COLUMNS = ["kind", "number", "letter", "x", "y", "distance"]
+_MARKER_COLUMNS = ["kind", "number", "letter", "distance"]
+
+
+def _with_names(drivers: pd.DataFrame, date_utc, con) -> pd.DataFrame:
+    """Three practices came without names or teams: those are read from the session nearest to it."""
+    columns = ["abbreviation", "full_name", "team_name", "team_color"]
+    known = drivers[columns].notna() & ~drivers[columns].isin(["", "None", "None None", "nan"])
+    if known[["full_name", "team_name"]].all(axis=None) or pd.isna(date_utc):
+        return drivers
+    near = con.execute("""select driver_number, abbreviation, full_name, team_name, team_color
+                          from results join sessions using (session_key) where team_name is not null
+                          order by abs(epoch(date_utc) - epoch(?::timestamptz))""", [date_utc]).df()
+    near = near.drop_duplicates("driver_number").set_index("driver_number")
+    return drivers.assign(**{c: drivers[c].astype(object).where(known[c], drivers["driver_number"].map(near[c]))
+                             for c in columns})
+
+
+def _real_red(track_status: pd.DataFrame, race_control: pd.DataFrame) -> pd.DataFrame:
+    """
+    Without the red flags that never were: the second source was read as if "RED FLAG INFRINGEMENT" were one, and
+    sessions stored before that was put right still have them.
+    """
+    if not len(track_status) or not len(race_control):
+        return track_status
+    told = race_control.loc[race_control["message"].astype(str).str.contains("RED FLAG INFRINGEMENT", case=False), "t"]
+    never = track_status["status"].astype(str).eq("5") & track_status["t"].isin(told)
+    return track_status[~never].reset_index(drop=True)
 
 
 def _overtake_changes(race_control: pd.DataFrame) -> pd.DataFrame | None:
@@ -721,8 +747,8 @@ def _frozen(numbers: np.ndarray, times: np.ndarray, x: np.ndarray, y: np.ndarray
     The samples of the half minutes in which a car got 400 m or further and yet was hardly ever at a new place.
 
     There the feed held the car still and let it jump. From lap 15 of Budapest 2026 every car was only ever at the
-    same 26 places (BUG-023): drawn as they came, all cars stand for three seconds and jump. No position is better,
-    as the interface works out where a car is from its lap times.
+    same 26 places (BUG-023): drawn as they came, all cars stand for three seconds and jump. No position is better:
+    the interface then says that this part of the recording has none.
     """
     if not len(times):
         return np.zeros(0, dtype=bool)

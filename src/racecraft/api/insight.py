@@ -180,7 +180,6 @@ def _for_session(session_key: str, scale: float) -> dict:
         "fitted_on_count": len(fitted_on),
         "held_out": session_key in fits.by_session,
         "constants_before": None if started is None else started.isoformat(),
-        "neutralisation_profile": _when_safety_cars_come(constants),
         "compounds": compounds_model.for_race(year, int(row["round"])),
         "max_stint": race_inputs_model.longest_stint(name, year),
         "caveats": list(strategy_model.KNOWN_OMISSIONS),
@@ -295,7 +294,6 @@ def for_live(live, scale: float = DEFAULT_SCALE, live_status: dict | None = None
         "fitted_on_count": len(fitted_on),
         "held_out": False,
         "compounds": _live_compounds(year, live_status),
-        "neutralisation_profile": _when_safety_cars_come(constants),
         "max_stint": race_inputs_model.longest_stint(name, year or 0),
         "caveats": list(strategy_model.KNOWN_OMISSIONS),
     }
@@ -324,11 +322,6 @@ def for_live(live, scale: float = DEFAULT_SCALE, live_status: dict | None = None
         out["plans_unavailable"] = _why_no_plans(measured, loss, total_laps, max_stint=out["max_stint"])
     out["tyre_sets"] = _tyre_sets(live.session_key, out, live=live, live_status=live_status)
     return out
-
-
-def _when_safety_cars_come(constants: dict) -> list[float]:
-    """As a weight for each tenth of a race. The page counts safety cars into its own plans with it (web/src/race/plans.ts)."""
-    return [round(w, 3) for w in constants.get("neutralisation_profile", ())]
 
 
 def _live_compounds(year: int | None, live_status: dict | None) -> dict | None:

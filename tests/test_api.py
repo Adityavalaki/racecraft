@@ -1,7 +1,5 @@
 """API tests against a small lake built on the fly, so they need no network and no real data."""
 
-import copy
-from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
@@ -9,9 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from racecraft import config
-from racecraft.api import calendar_view
 from racecraft.api import pit_view
-from racecraft.api import replay_view
 from racecraft.api import session as session_store
 from racecraft.api.app import app
 from racecraft.model import strategy
@@ -378,33 +374,13 @@ def test_the_page_is_never_cached_so_a_rebuild_is_not_invisible(client, tmp_path
     assert "no-store" in response.headers.get("cache-control", "")
 
 
-def test_the_page_is_the_one_of_the_chosen_view(client, tmp_path, monkeypatch):
-    """Second windows open `/` as well, so they are of the same view (D-048)."""
-    from racecraft.api import app as app_module
-
-    monkeypatch.setattr(app_module, "WEB_DIST", tmp_path)
-    monkeypatch.setattr(app_module.look.config, "DATA_DIR", tmp_path)
-    for name in ("index", "simple"):
-        (tmp_path / f"{name}.html").write_text(name, encoding="utf-8")
-    if client.get("/").status_code == 404:
-        pytest.skip("interface not built in this checkout; nothing is mounted to serve")
-    pages = []
-    for name in ("simple", "dark", "light"):
-        assert client.post(f"/api/app/look?name={name}").status_code == 200
-        pages.append(client.get("/?feature=trace&session=2024_01_R").text)
-    assert pages == ["simple", "index", "index"]
-    assert client.post("/api/app/look?name=mauve").status_code == 400
-
-
-@pytest.mark.parametrize("source", ["api.ts", "simple/api.ts"])
-def test_every_request_of_both_pages_has_an_answer(source):
-    """The two views share the server; an address that only one of them uses is easily taken for unused."""
+def test_every_request_of_the_page_has_an_answer():
     import re
     from pathlib import Path
 
     from racecraft.api.app import app as api
 
-    text = (Path(__file__).resolve().parents[1] / "web" / "src" / source).read_text(encoding="utf-8")
+    text = (Path(__file__).resolve().parents[1] / "web" / "src" / "api.ts").read_text(encoding="utf-8")
     paths = {re.sub(r"\$\{[^}]*(\}|$)", lambda m: "x" if m[1] else "", p).split("?")[0] for p in re.findall(r"[`\"](/api/[^`\"\s]*)", text)}
     assert len(paths) > 15
     known = [route.path_regex for route in api.routes if hasattr(route, "path_regex")]
@@ -435,34 +411,12 @@ def test_requests_arriving_together_load_a_session_once(monkeypatch, tmp_path):
     assert len(got) == 4 and all(g is got[0] for g in got)
 
 
-def test_a_whole_session_comes_in_one_answer_counted_from_the_start(client):
-    body = client.get(f"/api/sessions/{KEY}/replay").json()
-    assert (body["t0"], body["end"], body["laps"]) == (START, 276.0, 3)
-    assert body["session"]["session_name"] == "Race" and body["session"]["year"] == 2024 and body["positions"] is True
-    lead, second = body["drivers"]
-    assert (lead["code"], lead["name"], lead["color"]) == ("LEA", "A Leader", "ff0000")
-    assert lead["end"] == [90.0, 180.0, 270.0] and second["end"] == [96.0, 186.0, 276.0]
-    assert lead["tyre"] == "HHH" and lead["age"] == [5, 6, 7] and lead["sectors"][0] == [30.0, 30.0, 30.0]
-    trace = lead["trace"]
-    assert {len(trace[k]) for k in ("t", "speed", "throttle", "brake", "gear")} == {212}
-    assert trace["t"][0] == 0 and trace["t"][-1] == LAP and trace["throttle"][5] == 80
-    assert len(body["track"]["x"]) == len(body["track"]["z"]) == 600
-    assert body["messages"] == [[5.0, 1, "other", None, [], "GREEN", "GREEN LIGHT"]]
-
-
-def test_a_lap_the_feed_lost_leaves_a_hole_and_moves_nothing(client):
-    data = session_store.load(KEY)
-    data.laps = data.laps[data.laps["lap_number"] != 2].assign(compound=["MEDIUM", "None", "WET", "UNKNOWN"])
-    lead, second = replay_view.of(data)["drivers"]
-    assert lead["end"] == [90.0, None, 270.0] and lead["tyre"] == "M??" and second["tyre"] == "W??"
-    assert lead["sectors"][1] == [None, None, None]
-
-
 def test_a_session_without_names_takes_them_from_the_nearest_one_that_has_them(client):
     data = session_store.load(KEY)
-    nameless = SimpleNamespace(meta=data.meta, drivers=data.drivers.assign(full_name="None None", team_name=None, team_color=None))
-    assert [(r["full_name"], r["team_name"], r["team_color"]) for r in replay_view._people(nameless)] == \
-        [(r["full_name"], r["team_name"], r["team_color"]) for r in data.drivers.to_dict("records")]
+    nameless = data.drivers.assign(full_name="None None", team_name=None, team_color=None)
+    named = session_store._with_names(nameless, data.meta["date_utc"], db.connect())
+    columns = ["driver_number", "abbreviation", "full_name", "team_name", "team_color"]
+    assert named[columns].values.tolist() == data.drivers[columns].values.tolist()
 
 
 def test_a_race_that_came_without_a_grid_starts_in_the_order_of_its_qualifying(client, tmp_path):
@@ -470,70 +424,14 @@ def test_a_race_that_came_without_a_grid_starts_in_the_order_of_its_qualifying(c
     lake.write_session({"results": cars}, 2024, 1, "R", lake=tmp_path)
     assert session_store.SessionData(KEY).drivers["grid_position"].isna().all()               # nor is there a qualifying
     lake.write_session({"results": cars.assign(session_key="2024_01_Q", position=[2, 1])}, 2024, 1, "Q", lake=tmp_path)
-    assert [d["grid"] for d in replay_view.of(session_store.SessionData(KEY))["drivers"]] == [2, 1]
-
-
-def test_a_corner_counts_from_the_timing_line_unless_its_own_reference_lap_was_broken(client):
-    data = session_store.load(KEY)
-    share = data._nearest_outline_index(np.array([[0.0, 1000.0]]))[0] / (len(data.outline) - 1)
-
-    def at(distance):
-        data.markers = pd.DataFrame({"kind": "corner", "number": [1], "letter": [None], "x": [0.0], "y": [1000.0],
-                                     "distance": [distance]})
-        return replay_view._circuit(data, 1000.0)[0][0]["at"]
-    assert at(1000 * share + 20) == pytest.approx(share + 0.02, abs=1e-4)
-    assert at(1000 * share + 359) == pytest.approx(share, abs=1e-4)
-
-
-def test_blue_and_sector_flags_stay_out_of_the_whole_session_answer(client):
-    data = session_store.load(KEY)
-    said = ["WAVED BLUE FLAG FOR CAR 44 (SEC) TIMED AT 15:03:02", "CLEAR IN TRACK SECTOR 3", "SAFETY CAR DEPLOYED"]
-    data.race_control = pd.DataFrame({"t": [START + 1, START + 2, START + 3], "lap": 1, "category": "Flag", "flag": None,
-                                      "scope": None, "sector": None, "message": said})
-    assert [m[6] for m in replay_view.of(data)["messages"]] == ["SAFETY CAR DEPLOYED"]
-
-
-def test_flags_become_periods_with_a_start_and_an_end():
-    flags = pd.DataFrame([(100, "YELLOW", 3), (110, "DOUBLE YELLOW", 4), (125, "CLEAR", 3), (131, "CLEAR", 4),
-                          (900, "YELLOW", 1)], columns=["t", "flag", "sector"]).assign(lap=2)
-    assert replay_view.yellow_periods(flags, 50) == [[50.0, 81.0, 2, [3, 4]], [850.0, 855.0, 2, [1]]]
-    status = pd.DataFrame([(10, "1"), (60, "6"), (90, "7"), (95, "1"), (200, "4"), (260, "5")], columns=["t", "status"])
-    # The virtual safety car "ending" is still a virtual safety car; what never ends lasts to the end.
-    assert replay_view.neutral_periods(status, 50, 400) == [[10.0, 45.0, "vsc"], [150.0, 210.0, "sc"], [210.0, 350.0, "red"]]
+    assert list(session_store.SessionData(KEY).drivers["grid_position"]) == [2, 1]
 
 
 def test_a_red_flag_infringement_is_no_red_flag():
     status = pd.DataFrame([(100, "5"), (160, "1"), (300, "5"), (900, "1")], columns=["t", "status"])
     said = pd.DataFrame([(100, "RED FLAG"), (300, "INCIDENT INVOLVING CAR 25 (HER) NOTED - RED FLAG INFRINGEMENT (12:42:08)")],
                         columns=["t", "message"])
-    assert replay_view.neutral_periods(replay_view._real_red(status, said), 0, 1000) == [[100.0, 160.0, "red"]]
-
-
-def test_the_rear_wing_before_2026_and_overtake_mode_since_are_one_switch():
-    said = pd.DataFrame([(10, "DRS ENABLED"), (20, "DRS DISABLED IN ZONE 1"), (30, "DRS DISABLED"), (40, "OVERTAKE ENABLED")],
-                        columns=["t", "message"])
-    assert replay_view._switches(said, 0, r"(?:OVERTAKE|DRS) ENABLED", r"(?:OVERTAKE|DRS) DISABLED") == [[10, 1], [30, 0], [40, 1]]
-
-
-def test_a_part_of_qualifying_ends_with_its_flag_and_not_with_a_red_one():
-    said = pd.DataFrame([(5, "GREEN LIGHT - PIT EXIT OPEN"), (600, "RED FLAG"), (900, "GREEN LIGHT - PIT EXIT OPEN"),
-                         (1500, "CHEQUERED FLAG"), (1980, "GREEN LIGHT - PIT EXIT OPEN"), (2300, "RED FLAG"),
-                         (2400, "SESSION WILL NOT BE RESUMED"), (2900, "GREEN LIGHT - PIT EXIT OPEN"), (3600, "CHEQUERED FLAG")],
-                        columns=["t", "message"])
-    assert replay_view._parts(said, 0) == [0.0, 1980.0, 2900.0]
-    assert replay_view._parts(said.iloc[:0], 0) == [0.0]
-
-
-def test_the_result_says_when_a_part_began_that_race_control_did_not_announce():
-    def driver(number, laps, runs):
-        return {"number": number, "end": [end for end, _ in laps], "time": [time for _, time in laps], "runs": runs}
-    drivers = [driver(4, [(1200, 81.0), (2100, 80.0), (3000, 79.5)], [[1000, 1300], [2000, 2200], [2900, 3100]]),
-               driver(1, [(1250, 80.5), (2300, 80.5), (None, None)], [[1100, 1300], [2150, 2400], [2850, 3100]]),
-               driver(9, [(1240, 82.0), (2350, 81.0)], [[1100, 1300], [2250, 2380], [2600, 2650]])]      # out after part 2
-    best = {4: [81.0, 80.0, 79.5], 1: [80.5, 80.5, 80.1], 9: [82.0, 81.0, None]}
-    assert replay_view._silent_parts([0.0, 1900.0], drivers, best) == [0.0, 1900.0, 2850]
-    assert replay_view._silent_parts([0.0, 1900.0, 2800.0], drivers, best) == [0.0, 1900.0, 2800.0]    # race control knows better
-    assert replay_view._silent_parts([0.0], drivers, {}) == [0.0]
+    assert list(session_store._real_red(status, said)["t"]) == [100, 160, 900]
 
 
 def test_a_car_that_ran_wet_tyres_need_not_use_two_dry_compounds():
@@ -544,33 +442,6 @@ def test_a_car_that_ran_wet_tyres_need_not_use_two_dry_compounds():
     wear = {"SOFT": 0.06, "MEDIUM": 0.06}
     after_rain, all_dry = (strategy.stop_window(71, 58, "SOFT", 9, wear, 21.6, used=used[n]) for n in (1, 4))
     assert after_rain.no_stop and not all_dry.no_stop
-
-
-def test_a_car_is_out_from_leaving_the_pits_until_it_is_back():
-    t = np.arange(0.0, 2000.0, 0.5)
-    out = ((t > 100) & (t < 400)) | ((t > 1000) & (t < 1300))        # drives twice; between them it stands in its garage
-    data = SimpleNamespace(t_start=0.0, t_end=2000.0,
-                           car={4: SimpleNamespace(t=t, values={"speed": np.where(out, 200 + 50 * np.sin(t), 0.0)})})
-    nan = float("nan")
-    laps = pd.DataFrame({"lap_start_t": [100, 190, 280, 1000, 1100, 1200], "lap_end_t": [190, 280, 400, 1100, 1200, 1290],
-                         "pit_out_t": [100, nan, nan, 1000, nan, nan], "pit_in_t": [nan, nan, 398, nan, nan, nan]}, dtype=float)
-    assert replay_view._runs(data, 4, laps, 0.0) == [[100.0, 398.0], [1000.0, 1299.5]]     # the feed lost when it came back
-    assert replay_view._runs(data, 4, None, 0.0) == []
-
-
-def test_a_car_stopped_when_it_moved_for_the_last_time():
-    channel = SimpleNamespace(t=np.array([10.0, 20.0, 30.0, 40.0, 50.0]), values={"speed": np.array([0, 200, 80, 3, 0])})
-    assert replay_view._stopped(SimpleNamespace(car={4: channel}), 4, 5.0) == 25.0
-    assert replay_view._stopped(SimpleNamespace(car={}), 4, 5.0) is None                    # no telemetry: nobody knows
-
-
-def test_a_car_that_never_finished_its_last_lap_says_how_far_it_came():
-    channel = SimpleNamespace(t=np.arange(0.0, 60.0), values={"speed": np.where(np.arange(60) <= 40, 180.0, 0.0)})
-    laps = pd.DataFrame({"lap_number": [2, 1], "lap_start_t": [20.0, 0.0], "lap_end_t": [None, 20.0]})
-    data = SimpleNamespace(car={4: channel})
-    assert replay_view._reached(data, 4, laps) == pytest.approx(1000, abs=30)               # 20 s at 50 m/s
-    assert replay_view._reached(data, 4, laps[laps["lap_number"] == 1]) is None             # it came round
-    assert replay_view._reached(SimpleNamespace(car={}), 4, laps) is None
 
 
 def test_the_map_is_there_although_positions_stop_before_the_fastest_laps(client):
@@ -594,32 +465,6 @@ def test_positions_the_feed_held_still_are_dropped_and_real_ones_stay():
     gone = session_store._frozen(cars, np.tile(t, 3), np.concatenate([driven, held, parked]), np.zeros(3 * len(t)))
     assert not gone[cars == 1].any() and not gone[cars == 44].any()
     assert gone[cars == 4].tolist() == (t >= 90).tolist()
-
-
-def test_a_session_without_positions_borrows_the_circuit_of_the_nearest_one_at_the_same_place(client):
-    data = session_store.load(KEY)
-    other = copy.copy(data)
-    other.session_key, other.outline, other.heights, other.position = "2025_01_FP1", [], [], {}
-    body = replay_view.of(other)
-    assert body["positions"] is False and body["track"]["x"] == [p[0] for p in data.outline[:-1]]
-    other.meta = {**data.meta, "location": "Nowhere"}
-    assert replay_view.of(other)["track"]["x"] == []
-
-
-def test_the_calendar_lists_what_is_here_and_what_is_not_with_each_circuits_shape(client, tmp_path, monkeypatch):
-    monkeypatch.setattr(config, "DATA_DIR", tmp_path / "data")
-    monkeypatch.setattr(config, "DEFAULT_SEASONS", (2024,))
-    missing = {"round": 2, "name": "Saudi Arabian", "date": "2024-03-09", "circuit": "Jeddah", "laps": None, "sessions": []}
-    monkeypatch.setattr(calendar_view, "_scheduled", lambda year: {1: {"name": "never used"}, 2: missing})
-    body = client.get("/api/calendar").json()
-    here, gone = body["seasons"][0]["weekends"]
-    assert (here["name"], here["date"], here["laps"], here["sessions"]) == ("Bahrain", "2024-03-02", 3, ["R"])
-    assert gone == missing
-    points = body["outlines"]["Sakhir"]
-    assert len(points) == 68 and {max(p[i] for p in points) - min(p[i] for p in points) for i in (0, 1)} <= {99, 100}
-    # The second time it comes from disk.
-    monkeypatch.setattr(calendar_view, "outline", lambda con, key, turn: pytest.fail("worked out again"))
-    assert client.get("/api/calendar").json() == body
 
 
 def test_there_is_a_plan_from_the_grid_on_with_the_tyres_the_car_is_on(client, monkeypatch):

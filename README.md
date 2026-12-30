@@ -12,10 +12,7 @@ prediction it makes is scored against what then happened, and the scores are bel
 [How accurate is it?](#how-accurate-is-it) · [Install in three steps](#install) ·
 [Questions](#questions)
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/replay-dark.webp">
-  <img src="docs/screenshots/replay-light.webp" alt="The replay of the 2026 Las Vegas Grand Prix on lap 34: Norris is 0.5 seconds behind Verstappen, every car on the circuit, one ring under the track for each lap, and both drivers' speed, gear, throttle and brake">
-</picture>
+![The replay: the timing tower, the track map, two followed drivers' dashboards and race control during the 2026 São Paulo Grand Prix](docs/screenshots/replay.png)
 
 > Racecraft is an independent, non-commercial project. It is **not affiliated with
 > Formula 1**, the FIA or any team. Predictions are estimates, not advice.
@@ -42,13 +39,13 @@ prediction it makes is scored against what then happened, and the scores are bel
 
 - **Fans who want the "why".** A driver lost three places in the pit stops, or gained
   five on lap 1: Racecraft shows where, and in plain words.
-- **Strategy followers.** See when each car is best off stopping and where it would come
-  back out, then plan the race your own way and see what that would have cost.
+- **Strategy followers.** See when each car is best off stopping, what tyres it has
+  left, and how a safety car changes the picture, lap by lap.
 - **Anyone who likes a prediction they can check.** The race and title chances come
   from simulating the race thousands of times, and the app keeps score against the
   real results.
 - **People who rewatch races.** Replay any session at up to 30x, pause anywhere, and
-  hide the results so that nothing gives away the end.
+  nothing shows you a result from later than the moment you are watching.
 
 You don't need to code, sign up or pay. You need a Windows 10 or 11 PC and an
 internet connection for the first download of race data.
@@ -59,77 +56,64 @@ internet connection for the first download of race data.
 
 | You want to know | Open | What it shows |
 |---|---|---|
-| What happened at any moment of a race | **Replay** | Every car on the circuit, and two drivers' speed, gear, throttle and brake |
-| How the gaps opened and closed | **Trace** | The whole race in one picture, by gap, place or lap time |
-| Who gained and lost places, and why | **Review** | Each driver's passes on the track, and the places each stop cost |
-| Where one driver is faster than another | **Pedals** | Two laps compared metre by metre, corner by corner |
-| When a car should stop, and what it would cost | **Strategy** | The cheapest lap, the good window, and where the car would come back out |
-| What another plan would have brought | **What if** | Your own tyres and stops against the best plan, in seconds |
-| How fast each tyre wears | **Tyres** | A wear curve per compound with every car on it |
-| Who will win on Sunday | **Prediction** | Each driver's chance of any place, from Friday and Saturday only |
-| Who will win the championship | **Standings** | Both tables after any round, and the six likeliest champions, each with a chance |
-| Which teammate is really quicker | **Teammates** | Qualifying, race pace, results and points, and the qualifying gap round by round |
-| Who makes the best starts | **Starts** | Places won on the first lap, against what is usual from that grid slot |
+| What happened at any moment of a race | **Replay** | Every car on the map, the timing tower, race control, and two drivers' speed, throttle and brake |
+| Who gained and lost places, and why | **Race review** | Every pass on track, and the places each pit stop won or cost, with safety-car luck marked |
+| When a car should pit, and what it would cost | **Strategy** | The rest of each car's race shaded by what a stop on each lap costs, and where it would rejoin |
+| How fast each tyre wears | **Tyres** | A wear chart per compound with every car on it, and every car's tyre sets through the weekend |
+| Where one driver is faster than another | **Pedals and speed** | Two laps compared metre by metre, corner by corner: braking points, minimum speeds, time gained |
+| Who will win on Sunday | **Race prediction** | Each driver's chance to win, reach the podium and score, made from Friday and Saturday only |
+| Who will win the championship | **Standings** | Both tables at any point of the season, with each driver's and team's chance of the title |
+| How the gaps opened and closed | **Race trace** | Positions lap by lap, the gaps at any lap, and each driver's race pace |
+| Which teammate is really quicker | **Teammates** | Qualifying, race pace and results head to head, round by round |
+| Who makes the best starts | **Starts** | Places gained on lap 1, against what is usual from that grid slot |
 | Which crews are quickest | **Pit crews** | Every team's stops across the season |
-| What the stewards decided | **Stewards** | Every message explained, at the moment it came |
+| What the stewards decided | **Stewards** | Every penalty and investigation, explained, at the moment it happened |
 
-Catching up on a race? Switch on **Hide results**, and no screen shows you anything from
-later than the moment you are watching.
+Season screens can be set to **going into this session** or **after it**, so you can
+catch up on a race without seeing the result first.
 
 ---
 
 ## The screens
 
-Every screen opens with one sentence that says what matters, and with a picture of the
-whole field: a line is a driver, a dot is a lap. Point at a dot to read it, press a name
-to follow that driver, and move through the race on the row of laps at the bottom. All
-pictures are from one evening, the 2026 Las Vegas Grand Prix.
-
 ### Race
 
 | | |
 |---|---|
-| **Replay**: every car on the circuit, where it really was. The rings under the track are the laps driven so far, each in the colour of whoever led it, and the track itself shows speed, pedals or height. Below are two drivers of your choice with speed, gear, throttle and brake. Open the numbers beside it for race control, telemetry, the order and the weather. | ![Replay](docs/screenshots/replay.webp) |
-| **Timing**: the gaps, drawn: every car stands as far behind the leader as it is in time. Beside the names are the gap, the last lap, and the tyre with its age; sector times and stints are one press away. | ![Timing](docs/screenshots/timing.webp) |
-| **Trace**: the whole race in one picture. It shows how far each car was behind the leader on every lap, which place it held, or how fast the lap was. | ![Trace](docs/screenshots/trace.webp) |
-| **Pedals**: two laps against each other, metre by metre, in speed, throttle or gear, with the time one driver gains on the other and where each of them brakes. Look at the whole lap or at one corner. | ![Pedals](docs/screenshots/pedals.webp) |
-| **Review**: where places were won and lost between the grid and the flag, with the passes made and lost on the track and what each stop cost. | ![Review](docs/screenshots/review.webp) |
-| **Driver**: one driver alone, with each lap in the colour of its tyre, the gaps to the cars around, and the speed round the lap of the moment. | ![Driver](docs/screenshots/driver.webp) |
+| **Replay**: a pit wall. The timing tower, the circuit coloured by a followed car's last lap (green flat out, red braking), a dashboard for each of two followed drivers (speed, gear, revs, throttle, brake, the gaps either side), race control, and the followed drivers' last laps, channel by channel. | ![Replay](docs/screenshots/replay.png) |
+| **Timing tower**: every car's gap, interval, last and best lap, sectors in timing colours, tyre and age, stops and penalties; beside it the field on a ring, one turn a lap, each car a tick that moves with the replay. | ![Timing tower](docs/screenshots/timing-tower.png) |
+| **Race trace**: positions lap by lap, with safety-car laps shaded and every pit stop marked; the gap to the leader and the interval as a bar per driver at any lap, with a lap slider; and each driver's race pace as a box of their green-flag laps. | ![Race trace](docs/screenshots/race-trace.png) |
+| **Pedals and speed**: one driver's lap against another's: the headline figures, the time between them shaded by who is ahead, speed, a pedal row per driver, and every corner with each driver's slowest point, the time gained or lost there, and where they braked or lifted. | ![Pedals and speed](docs/screenshots/pedals-and-speed.png) |
+| **Race review**: per driver, overtakes made and lost on track, and each pit stop's lap and the places it cost, marked when made under a safety car, VSC or red flag. Click a driver to read their stops as sentences. | ![Race review](docs/screenshots/race-review.png) |
 
 ### Plan
 
 | | |
 |---|---|
-| **Strategy**: what a stop would cost on every lap still to come, with the cheapest lap and the good window marked, the place where the car would come back out, and the tyre that fits best next. | ![Strategy](docs/screenshots/strategy.webp) |
-| **What if**: plan a race yourself. Choose the tyres and the laps of the stops, and see how much your plan costs against the best one, with safety cars left out or counted in. A plan for which the driver has no set of tyres left says so. | ![What if](docs/screenshots/what-if.webp) |
-| **Tyres**: how old every car's tyres are, lap by lap, how much time each compound loses with age, and which sets a driver had at the start. | ![Tyres](docs/screenshots/tyres.webp) |
-| **Prediction**: a thousand simulated races, and how often each driver finished in each place. After the race, the result stands beside it. The screen says whether a forecast was saved before the race or worked out afterwards from what was known before it. | ![Prediction](docs/screenshots/prediction.webp) |
-| **Stewards**: every message from race control in plain words, with who it is about, what it means and what became of it. | ![Stewards](docs/screenshots/stewards.webp) |
+| **Strategy**: each car's stints so far and the rest of its race shaded by what a stop on each lap would cost, with the cheapest lap marked; where it would rejoin among the cars around it; and the cheapest plans raced against the field. | ![Strategy](docs/screenshots/strategy.png) |
+| **Tyres**: a wear chart for each compound with every car placed on it at its tyres' age, and every car's tyre sets through the weekend. | ![Tyres](docs/screenshots/tyres.png) |
+| **Race prediction**: the favourite, podium chances, the full predicted order with each driver's likely range, and after the race the result beside it. | ![Race prediction](docs/screenshots/race-prediction.png) |
+
+### Control
+
+| | |
+|---|---|
+| **Stewards**: every race control message explained (what it is, its status, its effect) and the flags and safety cars across the race. | ![Stewards](docs/screenshots/stewards.png) |
 
 ### Season
 
 | | |
 |---|---|
-| **Standings**: the points of drivers and teams after any weekend, and the six likeliest champions, each with a chance. | ![Standings](docs/screenshots/standings.webp) |
-| **Pit crews**: every stop of the season, measured against the usual stop at the same race. | ![Pit crews](docs/screenshots/pit-crews.webp) |
-| **Teammates**: two drivers in the same car, compared in qualifying, race pace, results and points, with the gap in qualifying round by round. | ![Teammates](docs/screenshots/teammates.webp) |
-| **Starts**: places won and lost on the first lap, in one race or over the season, and against what is usual from the same grid slot. | ![Starts](docs/screenshots/starts.webp) |
-| **Qualifying**: the time each driver left on the table, measured against their own three best sectors put together. | ![Qualifying](docs/screenshots/qualifying.webp) |
+| **Standings**: both championships as they stood going into the session or after it, with each driver's and team's chance of the title. | ![Standings](docs/screenshots/standings.png) |
+| **Pit crews**: every team's crew ranked by its typical stop against the race's typical stop, each as a box of all its stops this season. | ![Pit crews](docs/screenshots/crews.png) |
+| **Teammates**: each team's two drivers head to head: who qualified ahead, who was faster in races and practice, who finished ahead, and a round-by-round chart of the gap. | ![Teammates](docs/screenshots/teammates.png) |
+| **Starts**: an arrow per driver from grid slot to place after lap 1, judged against what drivers starting from the same grid slots usually gain. | ![Starts](docs/screenshots/starts.png) |
+| **Qualifying laps**: each driver's best lap against their own perfect lap (their three best sectors added together): the time left on the table, and where. | ![Qualifying laps](docs/screenshots/qualifying-laps.png) |
 
-The name of the race at the top left opens the list of all your sessions, and **Ctrl K** finds a driver, a
-screen, a lap or a setting. A screen can also open in a window of its own that follows
-the same clock, so the timing can stand on a second monitor, and **Four** shows four
-screens at once. This look comes in light and dark. With **Hide results** no screen gives
-away what comes after the moment you are watching.
-
-### Two views
-
-Racecraft has two views, and **Settings**, **View** switches between them at any time.
-**Aesthetic** is the one in the pictures above. **Simple** shows the same races and the same
-numbers in panels and tables, always dark: the timing tower, the map, telemetry and race
-control side by side, with up to four drivers followed at once.
-
-![The simple view: timing tower, track map, two drivers' live data, race control and telemetry in panels](docs/screenshots/simple.webp)
+A session bar runs across the top (session, lap, race time, track status, weather,
+and a search with Ctrl K). Every screen except the replay and settings can pop out
+into its own window that follows the main clock, so the timing tower can sit on a
+second monitor.
 
 ---
 
@@ -181,9 +165,9 @@ How to read it:
 ### Where it is weak, measured the same way
 
 - **Strategy suggests stopping later than teams do**: its cheapest first stop is on
-  average about 5 laps later than the field's real first stop (36 dry races). Look at
-  the good window, which shows how little a few laps either way usually cost, rather
-  than at one "best" lap. What if has the same weakness.
+  average about 5 laps later than the field's real first stop (36 dry races). Use
+  the cost strip, which shows how little a few laps either way usually cost, rather
+  than one "best" lap.
 - **Late in a season, title odds are no better than the points table**: in the last
   quarter of the 2023 to 2025 seasons the points alone gave the eventual champion 87%,
   the app 86%.
@@ -209,7 +193,7 @@ shows beside it on the release page. In PowerShell: `Get-FileHash Racecraft-wind
 
 **First start.** The app comes without race data. It asks how much you want and fetches
 it from free public sources, newest race first, so you can start watching while the rest
-arrives. It also asks whom you follow, and whether you like it light or dark.
+arrives.
 
 | Your choice | Time | Disk space |
 |---|---|---|
@@ -245,12 +229,11 @@ orders are not predictable from Friday and Saturday, and the app does not preten
 they are. Its percentages already include that chance.
 
 **Can I watch a session live?** Yes, the timing. While a session is on, the app follows
-F1's own free timing stream and offers it with a button: order, gaps, lap and sector
-times, tyres, stops, flags and race control, usually 15 to 20 seconds behind. You can join
-in the middle. F1 sends positions, speed and pedals only to F1 TV subscribers, so the
-cars on the live map move by their lap times. The app has to be open, and this part has
-only been tested on recordings so far. The full session, with positions, usually arrives
-within a few hours of it ending.
+F1's own free timing stream and puts it at the top of the session list: order, gaps, lap
+and sector times, tyres, stops, flags and race control. You can join in the middle. F1
+sends positions, speed and pedals only to F1 TV subscribers, so there is no track map and
+no telemetry while it is live. The app has to be open, and this part has only been tested
+on recordings so far. The full session usually arrives within a few hours of it ending.
 
 **A number is wrong, something does not work, or I have an idea.** Please
 [write it on GitHub](https://github.com/Adityavalaki/racecraft/issues/new/choose): there
@@ -264,8 +247,8 @@ GitHub account. The app has the same link in **Settings**, **About**.
 - **The brake is on or off.** The public feed has no brake pressure, tyre
   temperatures, fuel or engine modes, so nothing here pretends to show them.
 - **Positions are about four samples a second**, smoothed between samples. The
-  safety car has no position in the feed, so it is not on the circuit; the row of
-  laps and the track status say when it was out.
+  safety car has no position in the feed; it is drawn ahead of the leader and
+  labelled as simulated.
 - **Practice fuel loads are unknown**, so practice long runs are the weakest
   prediction signal and are weighted accordingly.
 - **What chance decides is left to chance**: first-lap incidents, rain and team
@@ -307,7 +290,7 @@ other sites.
 <summary><b>How it works</b></summary>
 
 ```
- F1 timing feed ──► ingest ──► Parquet lake ──► DuckDB ──► models ──► FastAPI ──► interface
+ F1 timing feed ──► ingest ──► Parquet lake ──► DuckDB ──► models ──► FastAPI ──► React app
  (historic + live)  (checks)   data/lake/       (queries)   (Python)   (JSON API)   desktop window
                                                                                     or browser
 ```
@@ -323,8 +306,7 @@ other sites.
   earlier races, simulate races car by car, and predict results. A model never sees
   the race it is asked about.
 - **The API** (FastAPI) serves any instant of a session and every model's answer.
-- **The interface** draws it, in one of two views built with Vite: aesthetic (TypeScript
-  and WebGL, no framework) and simple (React).
+- **The interface** (React and TypeScript, built with Vite) draws it.
 - **The desktop app** wraps it in its own window (pywebview on WebView2).
 
 The full working record, with the measurements behind every number, is in
@@ -433,8 +415,7 @@ racecraft/
 │   │                standings, teammates, starts, qualifying laps, race review
 │   ├── api/         the FastAPI server
 │   └── app/         the desktop app: window, single instance, auto-sync, shortcuts
-├── web/src/         the interface: the race and its engine, pictures, screens, the page;
-│                    the simple view is in web/src/simple
+├── web/src/         the React interface: screens, panels, styles
 ├── tests/           Python tests (offline; `realdata` ones use your data)
 ├── packaging/       building the desktop app and the installer
 ├── site/            the download page
@@ -463,8 +444,8 @@ this repository, and each person's copy fetches its own.
 - **Championship history** for testing the title odds:
   [f1db](https://github.com/f1db/f1db) (CC BY 4.0).
 - **Weather**: [weather data by Open-Meteo.com](https://open-meteo.com) (CC BY 4.0).
-- **Fonts**: Science Gothic, Google Sans Flex, Inter, Titillium Web and JetBrains Mono
-  (SIL Open Font License), bundled through Fontsource.
+- **Fonts**: Titillium Web, Inter and JetBrains Mono (SIL Open Font License), bundled
+  through Fontsource.
 - **Built with** FastF1, DuckDB, pandas, numpy, scipy, FastAPI, React, Vite and
   pywebview, each under its own licence.
 

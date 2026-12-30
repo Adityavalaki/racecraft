@@ -388,7 +388,7 @@ def test_the_endpoint_serves_what_the_interface_expects(client):
                 "degradation_measured", "degradation_used", "compound_offset_s",
                 "fitted_on", "fitted_on_count", "held_out", "caveats",
                 "degradation_curve", "plans", "plans_with_risk", "stints",
-                "min_stops", "max_stint", "neutralisation_profile"):      # the page plans races of its own with these
+                "min_stops", "max_stint"):
         assert key in body, key
 
     point = body["degradation_curve"][0]["points"][0]
@@ -503,7 +503,6 @@ def test_the_strategy_tab_and_the_simulator_use_the_same_safety_car_timing(lake_
     constants = insight._circuit_constants()
     assert "neutralisation_profile" in constants
     out = insight.for_session(f"{YEAR}_02_R")
-    assert out["neutralisation_profile"] == [1.0] * 10         # too few races here to measure it: evenly
     assert out["plans_with_risk"], "nothing costed with safety cars"
 
 
