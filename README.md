@@ -255,8 +255,8 @@ GitHub account. The app has the same link in **Settings**, **About**.
 - **The brake is on or off.** The public feed has no brake pressure, tyre
   temperatures, fuel or engine modes, so nothing here pretends to show them.
 - **Positions are about four samples a second**, smoothed between samples. The
-  safety car has no position in the feed; it is drawn ahead of the leader and
-  labelled as simulated.
+  safety car has no position in the feed, so it is not on the circuit; the row of
+  laps and the track status say when it was out.
 - **Practice fuel loads are unknown**, so practice long runs are the weakest
   prediction signal and are weighted accordingly.
 - **What chance decides is left to chance**: first-lap incidents, rain and team
