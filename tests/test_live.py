@@ -143,6 +143,7 @@ def test_a_recording_is_parsed_with_the_cache_off_and_handed_to_the_lake_shapes(
     monkeypatch.setattr(feed_module, "live_t0", lambda *a: None)
     sessions = pd.DataFrame({"t0_utc": [pd.Timestamp("2026-09-26 13:00", tz="UTC")]})
     laps = pd.DataFrame({"driver_number": [1], "lap_number": [1], "lap_start_t": [0.0], "lap_end_t": [90.0], "position": [1],
+                         "pit_in_t": [float("nan")],
                          "is_pit_in_lap": [False], "is_pit_out_lap": [False], "deleted": [False], "is_personal_best": [True],
                          "fastf1_generated": [False]})
     monkeypatch.setattr(fastf1_source, "extract", lambda ses, key, **kw: {"laps": laps, "sessions": sessions})

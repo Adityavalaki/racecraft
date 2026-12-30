@@ -172,6 +172,14 @@ def test_a_race_joined_late_has_its_earlier_laps_and_goes_on_counting(read):
     assert found["sessions"][["start_t", "joined_t"]].iloc[0].tolist() == [-400.0, 0.0], "the start was before the recording"
 
 
+def test_a_car_in_the_pits_has_not_finished_its_lap(read):
+    """BUG-051: FastF1 ends that lap with the way into the pits, and in Melbourne the car led the race during its stop."""
+    _, laps = read([-600.0], until=268)               # car 4 came in at 266.5 and crosses the line at 271.5
+    assert pd.isna(laps.loc[(4, 3), "lap_end_t"])
+    assert laps.loc[4].index[laps.loc[4, "is_pit_in_lap"]].tolist() == [3]
+    assert laps.loc[(4, 2), "ends"] == 181.0
+
+
 def test_a_day_of_winter_testing_is_read_like_a_practice(read):
     _, laps = read([-600.0], name="Practice 1", round_number=0)
     assert laps.loc[(1, 2), "ends"] == 180.0

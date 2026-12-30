@@ -285,6 +285,11 @@ def _connection(path: Path, state: dict, lines: list[str], session: LiveSession,
 
         tables = fastf1_source.extract(ses, SESSION_KEY, telemetry=telemetry,
                                        t0=live_t0(livedata, path))
+        # FastF1 ends a lap still being driven with the way into the pits. The line can be half a minute before that or
+        # behind it, and until the car got there it counted as a lap ahead of everybody (BUG-051).
+        laps = tables["laps"]
+        newest = laps["lap_number"] == laps.groupby("driver_number")["lap_number"].transform("max")
+        laps.loc[newest & laps["lap_end_t"].eq(laps["pit_in_t"]), "lap_end_t"] = float("nan")
         if state:
             state_module.complete(tables, state, race)
         return tables
