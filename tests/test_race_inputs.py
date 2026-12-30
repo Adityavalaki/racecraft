@@ -388,6 +388,11 @@ def test_monacos_two_stop_rule_applied_to_one_season_only():
     assert race_inputs.mandatory_stops("Baku", 2025) == 0
 
 
+def test_the_limit_on_a_set_of_tyres_holds_for_its_own_race():
+    assert [race_inputs.longest_stint("Lusail", year) for year in range(2023, 2028)] == [18, None, 25, 27, None]
+    assert race_inputs.longest_stint("Baku", 2025) is None
+
+
 def test_a_study_of_monaco_never_offers_a_one_stop(con, monkeypatch):
     """The rule reaches the shortlist, not just the enumeration."""
     monkeypatch.setitem(race_inputs.MANDATORY_STOPS, ("Baku", 2024, 2024), 2)

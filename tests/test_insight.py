@@ -229,6 +229,17 @@ def test_plans_are_ranked_and_mirror_images_collapsed(lake_dir):
         assert plan["pit_seconds"] == pytest.approx(plan["stops"] * out["pit_loss"]["seconds"], abs=0.1)
 
 
+def test_no_plan_runs_a_set_longer_than_the_race_allows():
+    wear, slower = {"SOFT": 0.03, "MEDIUM": 0.02, "HARD": 0.01}, {"SOFT": 0.0, "MEDIUM": 0.3, "HARD": 0.6}
+    green = insight._plans(57, wear, 1.5, slower, 22.0, max_stint=25)
+    risky = insight._plans_with_risk(57, wear, 1.5, slower, 22.0, None, max_stint=25)
+    for plans in (green, risky):
+        assert plans and all(int(stint.split()[1]) <= 25 for p in plans for stint in p["plan"].split(" > "))
+    # Three sets of 18 laps do not make 57: there is nothing to compare, and a reason.
+    assert insight._plans(57, wear, 1.5, slower, 22.0, max_stint=18) == []
+    assert "18 laps" in insight._why_no_plans(wear, {"seconds": 22.0}, 57, max_stint=18)
+
+
 def test_a_stop_is_only_worth_it_when_the_tyres_cost_more_than_the_pit_lane(lake_dir):
     """With a 22 s pit lane and gentle wear, the cheapest plan should not be a two-stop."""
     out = insight.for_session(f"{YEAR}_01_R", scale=1.0)
@@ -377,7 +388,7 @@ def test_the_endpoint_serves_what_the_interface_expects(client):
                 "degradation_measured", "degradation_used", "compound_offset_s",
                 "fitted_on", "fitted_on_count", "held_out", "caveats",
                 "degradation_curve", "plans", "plans_with_risk", "stints",
-                "min_stops", "neutralisation_profile"):       # the page plans races of its own with these
+                "min_stops", "max_stint", "neutralisation_profile"):      # the page plans races of its own with these
         assert key in body, key
 
     point = body["degradation_curve"][0]["points"][0]

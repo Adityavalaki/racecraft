@@ -188,17 +188,18 @@ class StopWindow:
 
 
 def _finish_cost(laps: int, degradation: dict[str, float], offsets: dict[str, float], pit_loss_s: float,
-                 allowed: set[str], min_stint: int) -> tuple[float, str] | None:
+                 allowed: set[str], min_stint: int, max_stint: int | None = None) -> tuple[float, str] | None:
     """The cheapest way to run the last `laps` from fresh tyres: one stint, or two with one more stop."""
     best: tuple[float, str] | None = None
-    for compound in allowed:
+    most = max_stint or laps
+    for compound in allowed if laps <= most else ():
         one = stint_cost(compound, laps, degradation) + offsets.get(compound, 0.0) * laps
         if best is None or one < best[0]:
             best = (one, compound)
     # A second stop, where the rest of the race is too long for one set.
     for first in allowed:
         for second in degradation:
-            for split in range(min_stint, laps - min_stint + 1):
+            for split in range(max(min_stint, laps - most), min(laps - min_stint, most) + 1):
                 two = (stint_cost(first, split, degradation) + offsets.get(first, 0.0) * split
                        + stint_cost(second, laps - split, degradation) + offsets.get(second, 0.0) * (laps - split)
                        + pit_loss_s)
@@ -210,7 +211,7 @@ def _finish_cost(laps: int, degradation: dict[str, float], offsets: dict[str, fl
 def stop_window(total_laps: int, lap: int, compound: str, age: int, degradation: dict[str, float],
                 pit_loss_s: float, compound_offset_s: dict[str, float] | None = None,
                 used: set[str] | frozenset = frozenset(), tolerance_s: float = WINDOW_TOLERANCE_S,
-                min_stint: int = 5) -> StopWindow | None:
+                min_stint: int = 5, max_stint: int | None = None) -> StopWindow | None:
     """
     The stop lap that loses least over the rest of the race, and every lap
     within `tolerance_s` of it.
@@ -220,6 +221,9 @@ def stop_window(total_laps: int, lap: int, compound: str, age: int, degradation:
     fresh tyres. A dry race must use two compounds, so a car that has run only
     one leaves the pit on a different one. None when there is nothing to decide:
     too few laps left, or a compound the model has no wear for.
+
+    `max_stint` is for the race that limits the laps on a set of tyres. None as
+    well when the rest of such a race takes more stops than are weighed here.
     """
     offsets = compound_offset_s or {}
     remaining = total_laps - lap
@@ -233,16 +237,17 @@ def stop_window(total_laps: int, lap: int, compound: str, age: int, degradation:
     def keep(k: int) -> float:
         return sum(degradation[compound] * (age + n) for n in range(1, k + 1)) + offsets.get(compound, 0.0) * k
 
+    left = remaining if max_stint is None else max(0, max_stint - age)      # the laps this set may still run
     costs: list[tuple[float, int, str]] = []
-    for k in range(0, remaining - min_stint + 1):
-        finish = _finish_cost(remaining - k, degradation, offsets, pit_loss_s, allowed, min_stint)
+    for k in range(0, min(remaining - min_stint, left) + 1):
+        finish = _finish_cost(remaining - k, degradation, offsets, pit_loss_s, allowed, min_stint, max_stint)
         if finish is not None:
             costs.append((keep(k) + pit_loss_s + finish[0], k, finish[1]))
     if not costs:
         return None
     cheapest = min(costs)
     # Running to the flag is an option only once the rules are met.
-    if len(ran) >= 2 and keep(remaining) <= cheapest[0]:
+    if len(ran) >= 2 and left >= remaining and keep(remaining) <= cheapest[0]:
         best = keep(remaining)
         return StopWindow(laps_until=remaining, first_lap=total_laps, last_lap=total_laps,
                           most_likely_lap=total_laps, next_compound=compound, no_stop=True,

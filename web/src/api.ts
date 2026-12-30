@@ -349,6 +349,8 @@ export interface Insight {
   plans_unavailable?: string;
   /** The fewest stops the rules allow in this race. */
   min_stops?: number;
+  /** The most laps a set may do, in a race with such a limit. */
+  max_stint?: number | null;
   /** When in a race safety cars come, as a weight for each tenth of it. */
   neutralisation_profile: number[];
   /** Set when the session is not a race, so nothing observed is comparable. */

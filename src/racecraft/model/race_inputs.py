@@ -50,6 +50,11 @@ DEFAULT_SCALE = 1.5
 # median stop count runs 1, 1, 2 across 2023, 2024 and 2025 — which is why it
 # is a table of seasons rather than a rule that carries forward.
 MANDATORY_STOPS = {("Monaco", 2025, 2025): 2}          # calibrated against 76 dry races; see scripts/calibrate_scale.py
+# Races that let a set of tyres run only so many laps, those from before the race included. All of them at Lusail, where
+# the tyres had come close to failing. The FIA and Pirelli set it for one race at a time, days before it, so it does not
+# carry forward either: a new year needs its own row. The lake shows it: the longest stints there are 18, 35, 25 and 27
+# laps from 2023 to 2026, and 2024 had no limit.
+MAX_STINTS = {("Lusail", 2023): 18, ("Lusail", 2025): 25, ("Lusail", 2026): 27}
 DEFAULT_CARS = 20
 LADDER_RACES = 5             # the most recent races a pace ladder is averaged over
 MIN_LAPS_TO_FIT = 200
@@ -380,6 +385,11 @@ def mandatory_stops(circuit: str, season: int) -> int:
         if circuit == where and first <= season <= last:
             return stops
     return 0
+
+
+def longest_stint(circuit: str, season: int) -> int | None:
+    """The most laps a set of tyres may run at this race. None: no limit, as almost everywhere."""
+    return MAX_STINTS.get((circuit, season))
 
 
 @dataclass

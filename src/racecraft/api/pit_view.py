@@ -79,7 +79,7 @@ def for_session(session_key: str, t: float, live=None) -> dict:
                  "window": None}
         if (starting or row.get("status") == "racing" and done > 0) and compound in DRY and age is not None:
             window = strategy.stop_window(total, done, compound, int(age), degradation, pit_loss, offsets,
-                                          used.get(number, set()))
+                                          used.get(number, set()), max_stint=model.get("max_stint"))
             if window is not None:
                 entry["window"] = window.as_dict()
                 windows[number] = window

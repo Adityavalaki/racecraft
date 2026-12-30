@@ -182,6 +182,7 @@ def _for_session(session_key: str, scale: float) -> dict:
         "constants_before": None if started is None else started.isoformat(),
         "neutralisation_profile": _when_safety_cars_come(constants),
         "compounds": compounds_model.for_race(year, int(row["round"])),
+        "max_stint": race_inputs_model.longest_stint(name, year),
         "caveats": list(strategy_model.KNOWN_OMISSIONS),
     }
 
@@ -203,14 +204,15 @@ def _for_session(session_key: str, scale: float) -> dict:
     if measured and loss and total_laps:
         least = race_inputs_model.mandatory_stops(name, year or 0)
         out["min_stops"] = least
-        out["plans"] = _plans(total_laps, measured, scale, offsets, loss["seconds"], least)
+        out["plans"] = _plans(total_laps, measured, scale, offsets, loss["seconds"], least, out["max_stint"])
         out["plans_with_risk"] = _plans_with_risk(total_laps, measured, scale, offsets,
                                                   loss["seconds"], risk, least,
-                                                  constants.get("neutralisation_profile", ()))
+                                                  constants.get("neutralisation_profile", ()), out["max_stint"])
     else:
         out["plans"] = []
         out["plans_with_risk"] = []
-        out["plans_unavailable"] = _why_no_plans(measured, loss, total_laps, name, held_out=True)
+    if not out["plans"]:
+        out["plans_unavailable"] = _why_no_plans(measured, loss, total_laps, name, held_out=True, max_stint=out["max_stint"])
 
     out["tyre_sets"] = _tyre_sets(session_key, out)
     return out
@@ -294,6 +296,7 @@ def for_live(live, scale: float = DEFAULT_SCALE, live_status: dict | None = None
         "held_out": False,
         "compounds": _live_compounds(year, live_status),
         "neutralisation_profile": _when_safety_cars_come(constants),
+        "max_stint": race_inputs_model.longest_stint(name, year or 0),
         "caveats": list(strategy_model.KNOWN_OMISSIONS),
     }
 
@@ -310,14 +313,15 @@ def for_live(live, scale: float = DEFAULT_SCALE, live_status: dict | None = None
     if measured and loss and total_laps:
         least = race_inputs_model.mandatory_stops(name, year or 0)
         out["min_stops"] = least
-        out["plans"] = _plans(total_laps, measured, scale, offsets, loss["seconds"], least)
+        out["plans"] = _plans(total_laps, measured, scale, offsets, loss["seconds"], least, out["max_stint"])
         out["plans_with_risk"] = _plans_with_risk(total_laps, measured, scale, offsets,
                                                   loss["seconds"], risk, least,
-                                                  constants.get("neutralisation_profile", ()))
+                                                  constants.get("neutralisation_profile", ()), out["max_stint"])
     else:
         out["plans"] = []
         out["plans_with_risk"] = []
-        out["plans_unavailable"] = _why_no_plans(measured, loss, total_laps)
+    if not out["plans"]:
+        out["plans_unavailable"] = _why_no_plans(measured, loss, total_laps, max_stint=out["max_stint"])
     out["tyre_sets"] = _tyre_sets(live.session_key, out, live=live, live_status=live_status)
     return out
 
@@ -443,12 +447,12 @@ def _observed_stints(laps: pd.DataFrame) -> list[dict]:
 # ---------------------------------------------------------------- plans
 
 def _plans(total_laps: int, measured: dict[str, float], scale: float,
-           offsets: dict[str, float], pit_loss_s: float, min_stops: int = 0) -> list[dict]:
+           offsets: dict[str, float], pit_loss_s: float, min_stops: int = 0, max_stint: int | None = None) -> list[dict]:
     degradation = {c: v * scale for c, v in measured.items()}
     plans = strategy_model.enumerate_plans(total_laps, tuple(degradation), max_stops=2,
                                            min_stint=MIN_STINT_LAPS, step=1, min_stops=min_stops)
     costed = [strategy_model.cost(plan, degradation, pit_loss_s, compound_offset_s=offsets)
-              for plan in plans]
+              for plan in plans if _within(plan, max_stint)]
     costed.sort(key=lambda c: c.seconds_lost)
     if not costed:
         return []
@@ -482,7 +486,7 @@ def _plans(total_laps: int, measured: dict[str, float], scale: float,
 def _plans_with_risk(total_laps: int, measured: dict[str, float], scale: float,
                      offsets: dict[str, float], pit_loss_s: float,
                      risk: dict | None, min_stops: int = 0,
-                     profile: tuple[float, ...] = ()) -> list[dict]:
+                     profile: tuple[float, ...] = (), max_stint: int | None = None) -> list[dict]:
     """The plans over races that can be neutralised; see `simulate.rank_with_risk`."""
     from racecraft.model import simulate as simulate_model
 
@@ -492,7 +496,7 @@ def _plans_with_risk(total_laps: int, measured: dict[str, float], scale: float,
                                                                profile=profile)
     ranked = simulate_model.rank_with_risk(total_laps, degradation, pit_loss_s, neutralisation,
                                            offsets, keep=TOP_PLANS, min_stint=MIN_STINT_LAPS,
-                                           min_stops=min_stops)
+                                           min_stops=min_stops, allow=lambda plan: _within(plan, max_stint))
     out = []
     for costed in ranked:
         record = costed.as_dict()
@@ -505,6 +509,10 @@ def _plans_with_risk(total_laps: int, measured: dict[str, float], scale: float,
     return out
 
 
+def _within(plan: strategy_model.Plan, max_stint: int | None) -> bool:
+    return max_stint is None or all(laps <= max_stint for _, laps in plan.stints)
+
+
 def _stop_laps(plan: strategy_model.Plan) -> list[int]:
     laps, running = [], 0
     for _, length in plan.stints[:-1]:
@@ -514,13 +522,16 @@ def _stop_laps(plan: strategy_model.Plan) -> list[int]:
 
 
 def _why_no_plans(measured: dict, loss: dict | None, total_laps: int | None,
-                  circuit: str = "this circuit", held_out: bool = False) -> str:
+                  circuit: str = "this circuit", held_out: bool = False, max_stint: int | None = None) -> str:
     if not measured:
         return "no fittable race before this one to measure degradation from"
     if loss is None:
         if held_out:
             return f"no earlier race at {circuit} to measure its pit lane from"
         return "not enough green-flag stops at this circuit to measure pit loss"
+    if total_laps and max_stint:
+        return (f"a set of tyres may run {max_stint} laps at most in this race, which takes more than two stops, "
+                "and only plans with one or two are compared")
     return "race distance for this circuit is not known"
 
 

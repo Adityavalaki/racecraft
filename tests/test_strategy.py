@@ -105,6 +105,19 @@ def test_nothing_to_decide_with_the_flag_in_sight():
     assert strategy.stop_window(51, 49, "SOFT", 20, RACE_DEG, 21.0, RACE_OFFSETS, {"SOFT"}) is None
 
 
+def test_a_race_can_limit_the_laps_on_a_set():
+    """Lusail 2025 allowed 25 laps, so its 57 took two stops, whatever the tyres would have stood."""
+    def window(*car, used, most):
+        return strategy.stop_window(57, *car, RACE_DEG, 21.0, RACE_OFFSETS, used, max_stint=most)
+    laps = [[lap for lap, _ in window(10, "MEDIUM", 10, used={"MEDIUM"}, most=most).costs] for most in (None, 25)]
+    assert laps == [list(range(10, 53)), list(range(10, 26))]
+    due = window(30, "HARD", 25, used={"MEDIUM", "HARD"}, most=25)          # at its limit, with 27 laps to go
+    assert [lap for lap, _ in due.costs] == [30] and not due.no_stop
+    assert not window(45, "HARD", 20, used={"MEDIUM", "HARD"}, most=25).no_stop
+    assert window(45, "HARD", 13, used={"MEDIUM", "HARD"}, most=25).no_stop
+    assert window(3, "SOFT", 3, used={"SOFT"}, most=18) is None             # 2023: three stops from here
+
+
 def test_the_undercut_needs_the_gain_to_beat_the_gap():
     gain = strategy.undercut_gain("SOFT", 20, "MEDIUM", RACE_DEG, RACE_OFFSETS)
     assert gain == pytest.approx(0.09 * 21 - (0.06 + 0.35))
