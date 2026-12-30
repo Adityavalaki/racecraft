@@ -1,0 +1,14 @@
+name: An idea
+description: Something you would like to find out, see or do with Racecraft.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: Everybody can read what you write here.
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to find out, see or do?
+      description: Say how you do it today, if there is a way.
+    validations:
+      required: true

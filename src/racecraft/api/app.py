@@ -54,7 +54,7 @@ WEB_DIST = (resources.bundle_dir() / "web" / "dist" if resources.frozen()
 
 # No /docs, /redoc or /openapi.json: nothing uses them, and the docs pages load
 # their scripts from a CDN that the content security policy refuses.
-app = FastAPI(title="Racecraft", version="0.1.0", docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title="Racecraft", docs_url=None, redoc_url=None, openapi_url=None)
 
 # No CORS: the Vite dev server proxies /api and the interface uses relative
 # paths, so every request is same-origin. Every request is checked and every

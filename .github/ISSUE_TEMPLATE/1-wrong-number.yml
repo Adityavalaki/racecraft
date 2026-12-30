@@ -1,0 +1,50 @@
+name: A wrong number
+description: A place, a time, a tyre or a penalty that is not what really happened.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Everybody can read what you write here.
+  - type: input
+    id: session
+    attributes:
+      label: Which session?
+      placeholder: 2026 São Paulo Grand Prix, race
+    validations:
+      required: true
+  - type: dropdown
+    id: screen
+    attributes:
+      label: On which screen?
+      options:
+        - Replay
+        - Timing
+        - Trace
+        - Pedals
+        - Review
+        - Driver
+        - Strategy
+        - What if
+        - Tyres
+        - Prediction
+        - Stewards
+        - Standings
+        - Pit crews
+        - Teammates
+        - Starts
+        - Qualifying
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What does it show, and what is right?
+      description: Name the driver and the lap, and say where you know the right number from. You can drop a picture in here.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Which version of Racecraft?
+      description: You find it in Settings, About.
+      placeholder: 0.7.0

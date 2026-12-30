@@ -1,4 +1,5 @@
 /* Settings: every choice that is not about one screen, what is on this computer and what is still to come, and what this program is. */
+import { version } from "../../package.json";
 import { api, type DataChoice } from "../api";
 import { R, S, V, plural } from "../race/engine";
 import { SCR } from "../views";
@@ -86,6 +87,9 @@ const progress = () => {
   if (missing.length) return `${missing.join(" ")} Racecraft asks again each time.`;
   return s?.state == "done" ? "Everything you chose is here." : "";
 };
+/** A page of the project on GitHub. It opens in the browser, never in this window. */
+const hub = (page: string, t: string) =>
+  `<a class="tb" href="https://github.com/Adityavalaki/racecraft/${page}" target="_blank" rel="noopener noreferrer">${t}</a>`;
 let plan: DataChoice | null = null, // what is chosen, once the server has said
   saved: DataChoice | null = null;
 const choice = async () => {
@@ -230,8 +234,18 @@ const SECT: Record<string, [string, () => string]> = {
     "About",
     () =>
       so(
-        "Racecraft",
+        `Racecraft ${version}`,
         "An independent, non-commercial F1 replay and strategy workbench. Not affiliated with Formula 1, the FIA or any team. Copyright © 2026 Aditya Valaki, all rights reserved.",
+      ) +
+      so(
+        "A mistake, or an idea",
+        "Write it on GitHub. Everybody can read it there, and you need a free account.",
+        hub("issues/new/choose", "Write on GitHub"),
+      ) +
+      so(
+        "New versions",
+        "Racecraft does not look for them itself. Each one is on GitHub.",
+        hub("releases/latest", "See the newest"),
       ) +
       so(
         "Your data",

@@ -1986,6 +1986,12 @@ kbd {
   font-stretch: 82%;
   white-space: nowrap;
 }
+a.tb {
+  display: inline-flex;
+  align-items: center;
+  color: inherit;
+  text-decoration: none;
+}
 .tb:hover {
   background: var(--s3);
 }

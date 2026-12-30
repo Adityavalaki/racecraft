@@ -1,0 +1,40 @@
+name: Something does not work
+description: Racecraft does not start, stops, or does something it should not.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Everybody can read what you write here.
+  - type: textarea
+    id: what
+    attributes:
+      label: What did you do, and what happened?
+      description: You can drop a picture in here.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Which version of Racecraft?
+      description: You find it in Settings, About. If Racecraft does not start, tell us when you downloaded it.
+      placeholder: 0.7.0
+    validations:
+      required: true
+  - type: dropdown
+    id: windows
+    attributes:
+      label: Which Windows?
+      options:
+        - Windows 11
+        - Windows 10
+        - Another system
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: The log, if you can find it
+      description: >-
+        Racecraft writes down what it does in the folder %LOCALAPPDATA%\Racecraft\logs. The newest file there
+        helps a lot. It can hold your Windows user name: take that out before you put the text in here.
+      render: text

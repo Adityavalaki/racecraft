@@ -1,5 +1,6 @@
 /* Which session comes up, one that is still going on, and the download: what the page does with the server's answers. */
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { version } from "../../package.json";
 import "../testing/markup";
 import { car, replay } from "../testing/replay";
 import { HttpError, api, type LiveStatus, type SessionSummary, type SyncItem, type SyncStatus } from "../api";
@@ -217,6 +218,15 @@ test("the settings name what is coming, what did not come and what nobody has ye
     "No free source has 1 session yet. 1 session did not come. Another program is fetching 1 session. Racecraft asks again each time.",
   );
   expect(await said(sync("failed", [], { error: "no connection" }))).toBe("The last download stopped: no connection");
+  $<HTMLDialogElement>("#set")!.close();
+});
+
+test("About says which version this is, and its links leave this window alone", () => {
+  openSet("about");
+  expect($("#sb h4")!.textContent).toBe(`Racecraft ${version}`);
+  const links = $$<HTMLAnchorElement>("#sb a");
+  expect(links.map(a => a.href.replace(/^.*racecraft/, ""))).toEqual(["/issues/new/choose", "/releases/latest"]);
+  expect(links.every(a => a.target == "_blank" && a.relList.contains("noopener"))).toBe(true);
   $<HTMLDialogElement>("#set")!.close();
 });
 
