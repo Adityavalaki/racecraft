@@ -9,9 +9,11 @@ Two properties matter more than the plumbing and are checked directly:
   curve on screen a prediction of that race instead of a description of it.
 """
 
-import numpy as np
 import json
+import time
+from concurrent.futures import ThreadPoolExecutor
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -149,6 +151,22 @@ def test_the_answer_survives_a_restart_and_is_dropped_when_the_lake_changes(lake
     monkeypatch.setattr(insight, "_saved_path", lambda *_: tmp_path / "data" / "cache" / "insight" / f"{key}_new.json")
     with pytest.raises(AssertionError, match="worked out again"):       # a new name: new data or new code
         insight.for_session(key)
+
+
+def test_who_asks_while_an_answer_is_worked_out_waits_for_that_one(lake_dir, monkeypatch):
+    """BUG-050: in a live race the page asks again after every stop, and each request measured every circuit anew."""
+    read, tables = [], insight._race_tables
+
+    def slowly():
+        read.append(1)
+        time.sleep(0.3)
+        return tables()
+
+    monkeypatch.setattr(insight, "_race_tables", slowly)
+    with ThreadPoolExecutor(4) as pool:
+        answers = list(pool.map(lambda _: insight._circuit_constants(), range(4)))
+    assert len(read) == 1
+    assert answers[0]["pit_loss"] and all(answer is answers[0] for answer in answers)
 
 
 def test_a_races_own_stops_are_not_evidence_about_it(lake_dir):

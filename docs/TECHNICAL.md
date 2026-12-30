@@ -571,7 +571,8 @@ On race day the strategy views work off the weekend's own sessions: the sets
 each car has left come from practice and qualifying, already in the lake, and
 the grid from the qualifying result, since the race has no classification until
 it ends. Penalties are not applied to that grid, and the panel says so. Live
-answers are never cached — the race changes underneath them.
+answers are never cached — the race changes underneath them — but the last one stays on
+screen until the next, which is asked for when the leader has done another lap.
 
 Live is a session key, not a second set of endpoints. `/api/sessions/live/state`,
 `/laps` and `/insight` all work, so the timing tower, the race trace, the tyre

@@ -154,19 +154,22 @@ export function useSession(sessionKey: string | null, wantsInsight: boolean, new
   // The models' answer, and why there is none, each kept with the session it
   // is for: another session's result or failure must not stand in for, or
   // hold back, this one's.
-  const [insightEntry, setInsightEntry] = useState<{ key: string; insight: Insight } | null>(null);
+  const [insightEntry, setInsightEntry] = useState<{ key: string; lap: number; insight: Insight } | null>(null);
   const [insightFailure, setInsightFailure] = useState<{ key: string; message: string } | null>(null);
-  // Bumped when a live session moves on, so a fit asked for before is dropped.
-  const [insightGeneration, setInsightGeneration] = useState(0);
   const insight = insightEntry?.key === sessionKey ? insightEntry.insight : null;
   const insightError = insightFailure?.key === sessionKey ? insightFailure.message : null;
+  const isLive = sessionKey === LIVE_KEY;
+  // With each lap of a live session's leader the models are asked again; their last answer stays on screen
+  // meanwhile. Asked with every refresh instead, a slow computer never got to the end of one (BUG-050).
+  const insightLap = isLive ? crossings?.laps.length ?? 0 : 0;
+  const answered = insight !== null && insightEntry?.lap === insightLap;
+  const askable = !isLive || crossings !== null;       // live has nothing to say before its first laps are here
   // Live is selected before it has anything to show: the recorder may not have
   // started, or the server may have restarted and let go of the recording.
   // Waiting is that state, shown as such rather than as an error.
   const [waiting, setWaiting] = useState(false);
   const waitingRef = useRef(false);
   waitingRef.current = waiting;
-  const isLive = sessionKey === LIVE_KEY;
 
   // Info and laps are asked for by the first load and again by every live
   // refresh. Each request is numbered, and a response older than one already
@@ -263,13 +266,13 @@ export function useSession(sessionKey: string | null, wantsInsight: boolean, new
   }, [wantsInsight]);
 
   useEffect(() => {
-    if (!sessionKey || !wantsInsight || insight || insightError) return;
+    if (!sessionKey || !wantsInsight || !askable || answered || insightError) return;
     let active = true;
     const controller = new AbortController();
     api
       .insight(sessionKey, controller.signal)
       .then((next) => {
-        if (active) setInsightEntry({ key: sessionKey, insight: next });
+        if (active) setInsightEntry({ key: sessionKey, lap: insightLap, insight: next });
       })
       .catch((failure: Error) => {
         if (active && failure.name !== "AbortError") {
@@ -280,7 +283,7 @@ export function useSession(sessionKey: string | null, wantsInsight: boolean, new
       active = false;
       controller.abort();
     };
-  }, [sessionKey, wantsInsight, insight, insightError, insightGeneration]);
+  }, [sessionKey, wantsInsight, askable, answered, insightError, insightLap]);
 
   // A historic session is fetched once. A live one has to be asked again: its
   // end moves every lap, and the lap chart gains a row. While waiting it is
@@ -315,13 +318,7 @@ export function useSession(sessionKey: string | null, wantsInsight: boolean, new
       } finally {
         inFlight = false;
       }
-      if (!active) return;
-      // Dropping the models makes an open model view refetch them; a closed one
-      // pays nothing, which is why this clears rather than fetches. The
-      // generation also drops a fit still on its way, asked for before this.
-      setInsightEntry(null);
-      setInsightFailure(null);
-      setInsightGeneration((g) => g + 1);
+      if (active) setInsightFailure(null);        // one that failed is asked for again
     };
     const timer = setInterval(pull, LIVE_INTERVAL_MS);
     return () => {

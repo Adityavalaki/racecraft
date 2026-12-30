@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SessionInfo } from "./api";
 import { useClock } from "./clock";
-import { defaultSession, lapStartTime, LIST_INTERVAL_MS, useMessagesAt, useSession, useSessionList } from "./sessionData";
+import { defaultSession, lapStartTime, LIST_INTERVAL_MS, LIVE_INTERVAL_MS, useMessagesAt, useSession, useSessionList } from "./sessionData";
 
 /**
  * The shared reading of a session, tested on its own. The replay window and
@@ -108,6 +108,37 @@ describe("useSession and the model fit", () => {
     rerender({ wants: false });
     rerender({ wants: true });
     expect(api.calls.filter((url) => url.includes("/insight"))).toHaveLength(1);
+  });
+});
+
+describe("useSession while live", () => {
+  it("keeps the models' answer on screen, and asks again when the leader starts a lap", async () => {
+    vi.useFakeTimers();
+    try {
+      let laps = [1, 2];
+      const asked: AbortSignal[] = [];
+      vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+        if (url.includes("/insight")) asked.push(init!.signal!);
+        const body = url.includes("/insight") ? fit(20 + asked.length)
+          : url.endsWith("/laps") ? { drivers: [], leader_crossings: { laps, t: laps } } : info("live");
+        return { ok: true, status: 200, json: async () => body } as Response;
+      }));
+      const { result, unmount } = renderHook(() => useSession("live", true));
+      await act(async () => vi.advanceTimersByTimeAsync(0));
+      expect(result.current.insight).toEqual(fit(21));
+
+      await act(async () => vi.advanceTimersByTimeAsync(3 * LIVE_INTERVAL_MS));     // refreshed, still on the same lap
+      expect(result.current.insight).toEqual(fit(21));
+      expect(asked).toHaveLength(1);
+
+      laps = [1, 2, 3];
+      await act(async () => vi.advanceTimersByTimeAsync(LIVE_INTERVAL_MS));
+      expect(asked).toHaveLength(2);
+      expect(result.current.insight).toEqual(fit(22));
+      unmount();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

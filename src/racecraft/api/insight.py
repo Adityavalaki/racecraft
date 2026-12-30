@@ -111,22 +111,15 @@ _answer_cache: OrderedDict[tuple, dict] = OrderedDict()
 
 def for_session(session_key: str, scale: float = DEFAULT_SCALE) -> dict:
     """Everything the models can say about the circuit and tyres of one session."""
-    key = (_lake(), session_key, scale)
-    with _lock:
-        if key in _answer_cache:
-            _answer_cache.move_to_end(key)
-            return _answer_cache[key]
-    # On disk too: without this every start of the app pays for the fit again (D-030).
-    path = _saved_path(session_key, scale)
-    answer = _read_saved(path)
-    if answer is None:
-        answer = _for_session(session_key, scale)
-        _save(path, session_key, answer)
-    with _lock:
-        _answer_cache[key] = answer
-        while len(_answer_cache) > MAX_ANSWERS:
-            _answer_cache.popitem(last=False)
-    return answer
+    def work() -> dict:
+        # On disk too: without this every start of the app pays for the fit again (D-030).
+        path = _saved_path(session_key, scale)
+        answer = _read_saved(path)
+        if answer is None:
+            answer = _for_session(session_key, scale)
+            _save(path, session_key, answer)
+        return answer
+    return _once(_answer_cache, MAX_ANSWERS, (_lake(), session_key, scale), work)
 
 
 def _for_session(session_key: str, scale: float) -> dict:
@@ -576,9 +569,37 @@ _tables_cache: dict[tuple[str, int], dict] = {}
 _circuit_cache: OrderedDict[tuple, dict] = OrderedDict()
 _season_cache: OrderedDict[tuple, SeasonFits] = OrderedDict()
 _lock = threading.Lock()
-# One season fit at a time per key: the main window, a pop-out and the pit
-# windows ask together when a race opens, and each fit takes about 15 s.
 _computing: dict[tuple, threading.Event] = {}
+
+
+def _once(cache: OrderedDict, limit: int, key: tuple, work):
+    """
+    `cache[key]`, worked out by the first who asks; whoever asks meanwhile waits for that answer.
+
+    The main window, a pop-out and the pit windows ask together when a race opens, and the pit windows
+    ask again after every stop. Worked out side by side, each made all the others slower (BUG-050).
+    """
+    running = (id(cache), key)
+    while True:
+        with _lock:
+            if key in cache:
+                cache.move_to_end(key)
+                return cache[key]
+            waiting = _computing.get(running)
+            if waiting is None:
+                _computing[running] = threading.Event()
+                break
+        waiting.wait(timeout=300)
+    try:
+        value = work()
+        with _lock:
+            cache[key] = value
+            while len(cache) > limit:
+                cache.popitem(last=False)
+        return value
+    finally:
+        with _lock:
+            _computing.pop(running).set()
 
 
 def _lake() -> tuple[str, int]:
@@ -631,11 +652,10 @@ def _circuit_constants(before: pd.Timestamp | None = None, year: int | None = No
     the circuits table.
     """
     key = (_lake(), None if before is None else before.isoformat(), year, round_number)
-    with _lock:
-        if key in _circuit_cache:
-            _circuit_cache.move_to_end(key)
-            return _circuit_cache[key]
+    return _once(_circuit_cache, MAX_CACHED_CUTOFFS, key, lambda: _measure_circuits(before, year, round_number))
 
+
+def _measure_circuits(before: pd.Timestamp | None, year: int | None, round_number: int | None) -> dict:
     tables = _race_tables()
     sessions = tables["sessions"]
     if before is not None:
@@ -649,7 +669,7 @@ def _circuit_constants(before: pd.Timestamp | None = None, year: int | None = No
     status = tables["status"][tables["status"]["session_key"].isin(keys)]
 
     by_circuit = circuit_model.canonical_circuit(laps["location"]) if not laps.empty else laps["location"]
-    value = {
+    return {
         "pit_loss": ({p.circuit: p.as_dict() for p in circuit_model.pit_loss(
                          laps, penalties.penalised_stops(laps, tables["race_control"]))}
                      if not laps.empty else {}),
@@ -665,38 +685,11 @@ def _circuit_constants(before: pd.Timestamp | None = None, year: int | None = No
             for name, group in laps.assign(circuit=by_circuit).groupby("circuit")
         },
     }
-    with _lock:
-        _circuit_cache[key] = value
-        while len(_circuit_cache) > MAX_CACHED_CUTOFFS:
-            _circuit_cache.popitem(last=False)
-    return value
 
 
 def _season_fits(year: int) -> SeasonFits:
     """Every race in a season, fitted separately so any one can be left out."""
-    key = (_lake(), year)
-    while True:
-        with _lock:
-            if key in _season_cache:
-                _season_cache.move_to_end(key)
-                return _season_cache[key]
-            waiting = _computing.get(key)
-            if waiting is None:
-                _computing[key] = threading.Event()
-                break
-        waiting.wait(timeout=300)
-
-    try:
-        fits = _fit_season(year)
-        with _lock:
-            _season_cache[key] = fits
-            _season_cache.move_to_end(key)
-            while len(_season_cache) > MAX_CACHED_SEASONS:
-                _season_cache.popitem(last=False)
-        return fits
-    finally:
-        with _lock:
-            _computing.pop(key).set()
+    return _once(_season_cache, MAX_CACHED_SEASONS, (_lake(), year), lambda: _fit_season(year))
 
 
 def _fit_season(year: int) -> SeasonFits:
