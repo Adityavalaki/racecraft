@@ -306,7 +306,8 @@ export const starts: Screen = {
     if (!all(v)) {
       const a = D.flatMap(d => (d.pos[0] ? [{ d, p: d.pos[0] }] : [])).sort((x, y) => x.d.grid - y.d.grid),
         cw = w / a.length,
-        Y = (p: number) => 34 + ((p - 1) / (D.length - 1 || 1)) * (h - 62);
+        two = cw < 32 ? 15 : 0, // the names stand in two rows where they would touch in one
+        Y = (p: number) => 34 + ((p - 1) / (D.length - 1 || 1)) * (h - 62 - two);
       return svg(
         w,
         h,
@@ -317,7 +318,7 @@ export const starts: Screen = {
               f = d.c == S.sel;
             return (
               `<path d="M${x} ${Y(d.grid)}V${b}" stroke="${d.pc}" stroke-width="${f ? 13 : 9}" stroke-linecap="round" stroke-opacity="${d.grid == p ? 0.5 : 0.95}"/><circle cx="${x}" cy="${b}" r="${f ? 9 : 6.5}" fill="${d.grid == p ? d.pc : "var(--i)"}" stroke="var(--s)" stroke-width="2"/>` +
-              tx(x, h - 4, d.c, "middle", f ? "hi" : "")
+              tx(x, h - 4 - (i % 2 ? two : 0), d.c, "middle", f ? "hi" : "")
             );
           })
           .join("") + tx(w, 14, "Top is first. The white end is the place after lap 1.", "end"),
