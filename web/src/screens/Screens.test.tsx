@@ -52,10 +52,10 @@ const series = (n: number, code: string, gaps: number[], compounds: string[]): L
 
 function context(over: Partial<ScreenContext> = {}): ScreenContext {
   const drivers = [
-    driver(63, "RUS", 1, { is_personal_best: true, sectors: [{ sector: 1, seconds: 30.1, state: "session_best" },
+    driver(63, "RUS", 1, { best_lap_s: 92.1, sectors: [{ sector: 1, seconds: 30.1, state: "session_best" },
                                                               { sector: 2, seconds: 40.2, state: "personal_best" },
                                                               { sector: 3, seconds: 22.3, state: "normal" }] }),
-    driver(3, "VER", 2, { overtake: "eligible", best_lap_s: 90.5 }),
+    driver(3, "VER", 2, { overtake: "eligible", best_lap_s: 90.5, is_session_best: true }),
   ];
   return {
     session: "2026_15_R", t: 3000, info,
@@ -91,6 +91,8 @@ describe("the timing tower", () => {
     expect(segs.some((c) => c.includes("is-purple"))).toBe(true);       // S1, fastest of everyone
     expect(segs.some((c) => c.includes("is-yellow"))).toBe(true);       // S3, slower than their best
     expect(rus.querySelector(".strong.is-green")).not.toBeNull();       // last lap, a personal best
+    const ver = container.querySelectorAll(".tower-table tbody tr")[1] as HTMLElement;
+    expect(ver.querySelector(".strong.is-purple")).toBeNull();          // the fastest lap of all, but laps ago
     expect(within(container.querySelectorAll(".tower-table tbody tr")[1] as HTMLElement).getByText("Overtake on")).toBeDefined();
   });
 

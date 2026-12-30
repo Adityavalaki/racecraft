@@ -14,10 +14,10 @@ function sectorTone(state: SectorTime["state"]): string {
   return "";
 }
 
+/** For the last lap itself: whoever holds the fastest lap of all is purple only until they finish the next one. */
 function lastTone(driver: DriverTiming): string {
-  if (driver.is_session_best) return "is-purple";
-  if (driver.is_personal_best) return "is-green";
-  return "";
+  if (driver.last_lap_s == null || driver.last_lap_s !== driver.best_lap_s) return "";
+  return driver.is_session_best ? "is-purple" : "is-green";
 }
 
 /**
