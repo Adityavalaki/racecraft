@@ -177,6 +177,8 @@ def _classify_race(laps: pd.DataFrame, drivers: pd.DataFrame, t: float) -> Class
         gap = None
         if laps_down < 1 and lap_number in leader_laps.index:
             gap = float(row["lap_end_t"] - leader_laps.loc[lap_number])
+            if gap < 0:                 # it led on that lap and is behind since: how far, its next crossing tells
+                gap = None
 
         driver_laps = done[done["driver_number"] == number]
         best = driver_laps["lap_time_s"].min(skipna=True)
@@ -207,7 +209,7 @@ def _classify_race(laps: pd.DataFrame, drivers: pd.DataFrame, t: float) -> Class
                                  team_name=meta["team_name"], team_color=meta["team_color"],
                                  position=len(rows) + 1, status="out"))
 
-    _fill_intervals(rows)
+    _fill_intervals(rows, dict(zip(zip(done["driver_number"], done["lap_number"]), done["lap_end_t"])))
     return Classification(t=t, leader_lap=leader_lap, drivers=rows,
                           best_sectors=sector_bests, ideal_lap_s=_ideal_lap(sector_bests))
 
@@ -258,7 +260,11 @@ def _classify_by_best_lap(laps: pd.DataFrame, drivers: pd.DataFrame, t: float) -
                           best_sectors=sector_bests, ideal_lap_s=_ideal_lap(sector_bests))
 
 
-def _fill_intervals(rows: list[DriverTiming]) -> None:
+def _fill_intervals(rows: list[DriverTiming], ends: dict | None = None) -> None:
+    """
+    Each car's time to the one ahead. In a race (`ends`: when each car finished each lap) both are timed on the last
+    lap of the car behind: their gaps to the leader can come from two laps, and then gave "+-2.964" (BUG-052).
+    """
     for i, row in enumerate(rows):
         if i == 0:
             row.interval_s, row.interval_text = None, ""
@@ -267,6 +273,12 @@ def _fill_intervals(rows: list[DriverTiming]) -> None:
         laps_between = row.laps_down - ahead.laps_down
         if laps_between >= 1:
             row.interval_text = _format_gap(None, laps_between)
+        elif ends is not None:
+            lap = row.laps_completed
+            seconds = ends.get((row.driver_number, lap), np.nan) - ends.get((ahead.driver_number, lap), np.nan)
+            # Negative: it was still ahead there. Nothing is shown until its next crossing, nor for a car that is out.
+            if row.laps_down == 0 and row.status != "out" and seconds >= 0:
+                row.interval_s, row.interval_text = float(seconds), _format_gap(seconds, 0)
         elif row.gap_to_leader_s is not None and ahead.gap_to_leader_s is not None:
             row.interval_s = row.gap_to_leader_s - ahead.gap_to_leader_s
             row.interval_text = _format_gap(row.interval_s, 0)

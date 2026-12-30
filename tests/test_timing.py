@@ -86,6 +86,24 @@ def test_interval_is_the_gap_to_the_car_ahead(race):
     assert third.interval_s == pytest.approx(4.0)   # 10 s to leader, 6 s to the car ahead
 
 
+def test_an_interval_compares_two_cars_on_the_same_lap(race):
+    """BUG-052: between two crossings the gaps to the leader are from two laps, and their difference was "+-1.000"."""
+    _, drivers = race
+    gaps = {1: (0, 0), 2: (6, 9), 3: (8, 11)}                       # on lap 1 and on lap 2
+    laps = pd.DataFrame([lap_row(n, str(n), lap, 1000 + lap * LAP + gaps[n][lap - 1]) for n in gaps for lap in (1, 2)])
+    third = timing.classify(laps, drivers, 1000 + 2 * LAP + 10, "Race").drivers[2]       # its lap 2 ends in a second
+    assert (third.driver_number, third.gap_text, third.interval_text) == (3, "+8.000", "+2.000")
+
+
+def test_a_car_that_lost_its_place_since_the_line_has_no_number_until_the_next(race):
+    _, drivers = race
+    ends = {1: (5, 0), 2: (0, 20), 3: (30, 40)}                     # 2 led lap 1, and stops on lap 2
+    laps = pd.DataFrame([lap_row(n, str(n), lap, 1000 + lap * LAP + ends[n][lap - 1]) for n in ends for lap in (1, 2)])
+    second = timing.classify(laps, drivers, 1000 + 2 * LAP + 10, "Race").drivers[1]
+    assert second.driver_number == 2
+    assert (second.gap_to_leader_s, second.gap_text, second.interval_s, second.interval_text) == (None, "", None, "")
+
+
 def test_before_the_start_the_order_is_the_grid(race):
     laps, drivers = race
     result = timing.classify(laps, drivers, 0.0, "Race")
