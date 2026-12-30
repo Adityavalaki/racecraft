@@ -70,6 +70,9 @@ function reportUnlessAborted(setError: (message: string) => void) {
   };
 }
 
+/** The list is read again this often: a live session turns up in it while the app is open. */
+export const LIST_INTERVAL_MS = 60_000;
+
 /** The sessions in the lake (and live), and which one is open. */
 export function useSessionList() {
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
@@ -115,10 +118,12 @@ export function useSessionList() {
           setListState({ status: "failed", message: String(e.message ?? e) });
         }
       });
+    const again = window.setInterval(reloadSessions, LIST_INTERVAL_MS);
     return () => {
       active = false;
+      window.clearInterval(again);
     };
-  }, [takeNewestSessions]);
+  }, [takeNewestSessions, reloadSessions]);
 
   return { sessions, listState, sessionKey, setSessionKey, reloadSessions };
 }

@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SessionInfo } from "./api";
 import { useClock } from "./clock";
-import { defaultSession, lapStartTime, useMessagesAt, useSession } from "./sessionData";
+import { defaultSession, lapStartTime, LIST_INTERVAL_MS, useMessagesAt, useSession, useSessionList } from "./sessionData";
 
 /**
  * The shared reading of a session, tested on its own. The replay window and
@@ -108,6 +108,26 @@ describe("useSession and the model fit", () => {
     rerender({ wants: false });
     rerender({ wants: true });
     expect(api.calls.filter((url) => url.includes("/insight"))).toHaveLength(1);
+  });
+});
+
+describe("useSessionList", () => {
+  it("shows a live session that begins while the app is open, and leaves what is on screen alone", async () => {
+    vi.useFakeTimers();
+    try {
+      let list = [{ session_key: "2024_01_R", session: "R" }];
+      vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, status: 200, json: async () => list }) as Response));
+      const { result, unmount } = renderHook(() => useSessionList());
+      await act(async () => vi.advanceTimersByTimeAsync(0));
+      list = [{ session_key: "live", session: "LIVE" }, ...list];
+      await act(async () => vi.advanceTimersByTimeAsync(LIST_INTERVAL_MS));
+      expect(result.current.sessions.map((s) => s.session_key)).toEqual(["live", "2024_01_R"]);
+      expect(result.current.sessionKey).toBe("2024_01_R");
+      unmount();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

@@ -561,8 +561,9 @@ The timing side is what the tower, the trace, the tyre model and the strategy bo
 ### Watching it
 
 While a session is recorded, `LIVE` is at the top of the session dropdown, and open by
-default if nothing else was chosen. An empty recording is not offered: a recorder started
-before a session sits connected and writes nothing.
+default if nothing else was chosen. The interface reads the list again every minute, so it
+also turns up in an app that was open before. An empty recording is not offered: a
+recorder started before a session sits connected and writes nothing.
 
 On race day the strategy views work off the weekend's own sessions: the sets
 each car has left come from practice and qualifying, already in the lake, and
