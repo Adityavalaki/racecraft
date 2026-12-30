@@ -27,6 +27,7 @@ between them means something.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import logging
@@ -545,16 +546,18 @@ def _read_saved(path: Path) -> dict | None:
 
 def _save(path: Path, session_key: str, answer: dict) -> None:
     """A failure here only loses the head start next time."""
+    # Per thread: the launch's preload and a request can finish the same answer together.
+    scratch = path.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         for old in path.parent.glob(f"{session_key}_*.json"):
             old.unlink(missing_ok=True)
-        # Per thread: the launch's preload and a request can finish the same answer together.
-        scratch = path.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
         scratch.write_text(json.dumps(answer), encoding="utf-8")
         os.replace(scratch, path)
     except (OSError, TypeError, ValueError) as error:
         log.warning("%s: could not save the model's answer: %s", session_key, error)
+        with contextlib.suppress(OSError):       # Windows refuses the swap while somebody reads the old file
+            scratch.unlink(missing_ok=True)
 
 
 _tables_cache: dict[tuple[str, int], dict] = {}

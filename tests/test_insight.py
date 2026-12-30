@@ -509,3 +509,13 @@ def test_a_race_with_no_separable_wear_draws_no_curve_instead_of_failing(monkeyp
     curve = insight._degradation_curve(laps, {"SOFT": 0.05}, 1.5, observed=True)
     assert isinstance(curve, list)
     assert all(point.get("observed_s") is None for point in curve)
+
+
+def test_an_answer_that_cannot_be_saved_leaves_nothing_behind(tmp_path, monkeypatch):
+    """Windows refuses the swap while another thread reads the old file."""
+    def refuse(*_):
+        raise PermissionError("in use")
+
+    monkeypatch.setattr(insight.os, "replace", refuse)
+    insight._save(tmp_path / "2026_01_R_1.5_abc.json", "2026_01_R", {"plans": []})
+    assert list(tmp_path.iterdir()) == []
