@@ -13,7 +13,7 @@ export function StatusBar({ sessions, info, onSynced }: { sessions: number; info
   const local = host === "127.0.0.1" || host === "localhost" || host === "";
   return (
     <footer className="status-bar">
-      <span className="status-item"><span className="status-dot" aria-hidden="true" />{sessions} sessions</span>
+      <span className="status-item"><span className="status-dot" aria-hidden="true" />{sessions} {sessions === 1 ? "session" : "sessions"}</span>
       {info && <DataSources sources={info.sources} />}
       <span className="status-item">Models never see the race they are asked about</span>
       <span className="bar-spacer" />
