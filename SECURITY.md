@@ -39,6 +39,10 @@ Of most interest are ways around these: reaching the server from another device 
 website when it was not opened up on purpose, reading or writing files outside the
 data folder, or running code through the API or a data file.
 
+Known and not closed yet: DuckDB 1.5, which reads the Parquet files, has a memory error in
+unpacking Brotli data (CVE-2026-111497). Racecraft writes its files without Brotli, so
+this needs a file made by somebody else: take a `lake` folder only from a person you trust.
+
 ## Out of scope
 
 - Running the server with `--host 0.0.0.0` on an untrusted network: there is no

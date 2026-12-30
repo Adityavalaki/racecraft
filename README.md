@@ -287,9 +287,9 @@ F1's archive, livetiming-mirror.fastf1.dev, when F1's does not answer. While a s
 on, the app also stays connected to F1's timing stream at livetiming.formula1.com, from
 20 minutes before the start until the end.
 
-If you pass race data on to somebody, pass on the `lake` folder only. The folder
-`fastf1_cache` beside it can hold code that runs when it is read, so never take one from
-somebody else.
+If you pass race data on to somebody, pass on the `lake` folder only, and take one only
+from a person you trust. The folder `fastf1_cache` beside it can hold code that runs when
+it is read, so never take that one from anybody.
 
 The app runs a small server that only your own computer can reach. It listens on
 127.0.0.1 only, answers only to this computer's own names, refuses changes sent from
