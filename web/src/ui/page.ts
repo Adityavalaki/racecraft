@@ -407,6 +407,7 @@ export const fit = () => {
     if (app.dataset.mode == "four") panels();
     fitNav();
     place();
+    controls(); // another width can have another layout, and room for fewer of them
     refit();
     sg = "";
     slow();
@@ -417,6 +418,7 @@ export const fit = () => {
 world.tell.size = fit;
 world.tell.card = () => {
   place();
+  controls();
   figure();
   if (!world.ok) toast("The graphics card stopped. The figures go on without pictures");
 };

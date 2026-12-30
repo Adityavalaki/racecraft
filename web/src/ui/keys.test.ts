@@ -6,7 +6,7 @@ import { R, S, V } from "../race/engine";
 import { $, $$ } from "../views/parts";
 import { MOM, play } from "./dock";
 import { app } from "./dom";
-import { go } from "./page";
+import { fit, go } from "./page";
 import { controls } from "./panel";
 import "./keys";
 import "./find";
@@ -91,6 +91,17 @@ test("a choice made with the keys keeps them, one made with the mouse gives them
   expect(choose(2)).toEqual(["CCC", true]);
   dispatchEvent(new Event("pointerdown"));
   expect(choose(0)).toEqual(["AAA", false]);
+});
+
+test("a window that gets another layout shows the choices of that one", async () => {
+  await show([car("AAA", 1, 100, 5), car("BBB", 2, 101, 5)]);
+  go("trace");
+  app.dataset.mode = "model"; // as in a narrow window with a graphics card
+  controls();
+  const pressed = () => $$('#lay [aria-pressed="true"]').map(b => b.dataset.l);
+  expect(pressed()).toEqual(["model"]);
+  fit();
+  await vi.waitFor(() => expect(pressed()).toEqual(["figures"]));
 });
 
 test("the list of drivers keeps the keys when a live race grows", async () => {
