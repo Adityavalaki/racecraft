@@ -56,7 +56,8 @@ a = Analysis(
     hiddenimports=hiddenimports,
     hookspath=[],
     runtime_hooks=[],
-    excludes=["tkinter", "pytest", "PyInstaller"],
+    # Only for building and testing. Racecraft runs without them, and what does not travel along cannot have a hole.
+    excludes=["tkinter", "pytest", "PyInstaller", "setuptools", "pkg_resources", "_distutils_hack"],
     noarchive=False,
 )
 pyz = PYZ(a.pure)

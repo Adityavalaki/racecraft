@@ -16,10 +16,16 @@ param(
 $ErrorActionPreference = "Stop"
 $repo = Resolve-Path "$PSScriptRoot\.."
 
+# The program is made of the versions that were tested, and of no others.
+$want = Get-Content "$PSScriptRoot\requirements.txt" | Where-Object { $_ -and $_ -notmatch "^#" }
+$have = & $Python -m pip freeze --exclude-editable
+$other = Compare-Object $want $have
+if ($other) { throw "Not the versions of packaging\requirements.txt: $(($other | ForEach-Object { $_.InputObject }) -join ', ')" }
+
 Write-Host "Building the interface..."
 Push-Location "$repo\web"
 try {
-    if (-not (Test-Path "$repo\web\node_modules")) { npm install }
+    if (-not (Test-Path "$repo\web\node_modules")) { npm ci }
     npm run build
     if ($LASTEXITCODE -ne 0) { throw "The interface build failed ($LASTEXITCODE)" }
 } finally { Pop-Location }

@@ -27,8 +27,13 @@ read-only, which MSIX requires. A source checkout is unchanged: it still uses
 powershell -ExecutionPolicy Bypass -File packaging\build_app.ps1
 ```
 
-Builds the interface if needed, then freezes with
-[`Racecraft.spec`](Racecraft.spec). Output: `dist\Racecraft\Racecraft.exe`
+Builds the interface, then freezes with [`Racecraft.spec`](Racecraft.spec). The Python
+packages have to be the ones in [`requirements.txt`](requirements.txt), or it stops: that
+is the list the last release was tested with
+(`.venv\Scripts\python -m pip install --no-deps -r packaging\requirements.txt` brings them
+back; without `--no-deps` pip refuses, as signalrcore asks for an older msgpack, one with a known hole).
+After an update of a package, run the tests, then write the list anew with
+`.venv\Scripts\python -m pip freeze --exclude-editable`. Output: `dist\Racecraft\Racecraft.exe`
 (~340 MB; a scientific-Python app carries numpy, scipy, pyarrow and duckdb).
 
 To stop here and sideload by hand: zip `dist\Racecraft`, copy it over, run the
