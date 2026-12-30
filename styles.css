@@ -76,7 +76,7 @@ tbody td { font: 400 14px "JetBrains Mono", monospace; white-space: nowrap; }
 .warn h3 { font-size: 20px; margin-bottom: 8px; }
 .warn p { font-size: 15px; color: var(--ink-soft); }
 
-.trust { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; padding-block: 48px 72px; border-top: 1px solid var(--rule); }
+.trust { display: grid; grid-template-columns: repeat(3, 1fr); gap: 48px; padding-block: 48px 72px; border-top: 1px solid var(--rule); }
 .trust h2 { font-size: 24px; margin-bottom: 12px; }
 .trust p { font-size: 15px; color: var(--ink-soft); }
 
