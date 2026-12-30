@@ -137,6 +137,8 @@ racecraft-serve                                # http://127.0.0.1:8000
 While developing the interface, run `npm run dev` in `web/` for hot reload; it
 proxies `/api` to the server on port 8000.
 
+**Two views (D-048).** The interface is two pages of one build. `web/index.html` is the aesthetic view (`web/src`), `web/simple.html` the simple one (`web/src/simple`: React, taken from version 0.6.0). Both ask the same server for the same answers and share no screen. The word in `look.txt` in the data folder (`light`, `dark` or `simple`, see `look.py`) says which page the server gives for `/`, so second windows get the right one by themselves. **Settings**, **View** in either page goes through `web/src/switchView.ts`: it saves the word, closes the second windows and opens `/` again. A change to an answer of the server has to suit both; `tests/test_api.py` checks that every address that either page asks for exists. The rest of this section is about the aesthetic view.
+
 **Every screen is the same picture in another order.** One scene holds everything that is drawn: a line for each driver and a dot for each lap that driver drove. A screen says where the lines run and where the dots lie (`web/src/draw/forms.ts`), and has one sentence, up to four choices, and figures for the panel beside it (`web/src/views/`). Going to another screen moves the same lines and dots to their new places, so the eye can follow one driver from the circuit to the gap chart. The page is plain TypeScript and WebGL2 without a framework or a chart library.
 
 | Folder in `web/src` | What is in it |
@@ -1661,13 +1663,15 @@ src/racecraft/
   model/compounds.py       Pirelli's nominations, from pirelli_compounds.csv
   model/cli.py             racecraft-analyse
   app/main.py              racecraft: the desktop app, its window and shutdown
+  look.py                  which view and which colours, kept in look.txt
   app/server.py            the API on a port the system picks
   app/instance.py          one app at a time; a second launch focuses the first
   app/autosync.py          the sync button pressed every fifteen minutes
   app/shortcuts.py         Desktop and Start menu icons
 tests/                     offline tests, no network
 web/                       the interface: TypeScript, WebGL, Vite (npm test, npm run build);
-                           its folders are under Replay interface above
+                           its folders are under Replay interface above; the simple view
+                           is in src/simple (React)
 .github/ISSUE_TEMPLATE/    the forms for a wrong number, a problem and an idea
 ```
 

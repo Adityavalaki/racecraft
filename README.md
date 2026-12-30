@@ -119,8 +119,17 @@ pictures are from one evening, the 2026 Las Vegas Grand Prix.
 The name of the race at the top left opens the list of all your sessions, and **Ctrl K** finds a driver, a
 screen, a lap or a setting. A screen can also open in a window of its own that follows
 the same clock, so the timing can stand on a second monitor, and **Four** shows four
-screens at once. Racecraft comes in light and dark. With **Hide results** no screen gives
+screens at once. This look comes in light and dark. With **Hide results** no screen gives
 away what comes after the moment you are watching.
+
+### Two views
+
+Racecraft has two views, and **Settings**, **View** switches between them at any time.
+**Aesthetic** is the one in the pictures above. **Simple** shows the same races and the same
+numbers in panels and tables, always dark: the timing tower, the map, telemetry and race
+control side by side, with up to four drivers followed at once.
+
+![The simple view: timing tower, track map, two drivers' live data, race control and telemetry in panels](docs/screenshots/simple.webp)
 
 ---
 
@@ -314,7 +323,8 @@ other sites.
   earlier races, simulate races car by car, and predict results. A model never sees
   the race it is asked about.
 - **The API** (FastAPI) serves any instant of a session and every model's answer.
-- **The interface** (TypeScript and WebGL, built with Vite, no framework) draws it.
+- **The interface** draws it, in one of two views built with Vite: aesthetic (TypeScript
+  and WebGL, no framework) and simple (React).
 - **The desktop app** wraps it in its own window (pywebview on WebView2).
 
 The full working record, with the measurements behind every number, is in
@@ -423,7 +433,8 @@ racecraft/
 │   │                standings, teammates, starts, qualifying laps, race review
 │   ├── api/         the FastAPI server
 │   └── app/         the desktop app: window, single instance, auto-sync, shortcuts
-├── web/src/         the interface: the race and its engine, pictures, screens, the page
+├── web/src/         the interface: the race and its engine, pictures, screens, the page;
+│                    the simple view is in web/src/simple
 ├── tests/           Python tests (offline; `realdata` ones use your data)
 ├── packaging/       building the desktop app and the installer
 ├── site/            the download page
@@ -452,9 +463,9 @@ this repository, and each person's copy fetches its own.
 - **Championship history** for testing the title odds:
   [f1db](https://github.com/f1db/f1db) (CC BY 4.0).
 - **Weather**: [weather data by Open-Meteo.com](https://open-meteo.com) (CC BY 4.0).
-- **Fonts**: Science Gothic and Google Sans Flex (SIL Open Font License), bundled
-  through Fontsource.
-- **Built with** FastF1, DuckDB, pandas, numpy, scipy, FastAPI, Vite and
+- **Fonts**: Science Gothic, Google Sans Flex, Inter, Titillium Web and JetBrains Mono
+  (SIL Open Font License), bundled through Fontsource.
+- **Built with** FastF1, DuckDB, pandas, numpy, scipy, FastAPI, React, Vite and
   pywebview, each under its own licence.
 
 **Trademarks.** F1, FORMULA 1, the F1 logo and related marks are trademarks of
