@@ -148,8 +148,10 @@ def _for_session(session_key: str, scale: float) -> dict:
     constants = _circuit_constants(before=started, year=year, round_number=int(row["round"]))
     loss = constants["pit_loss"].get(name)
     risk = constants["safety_car"].get(name)
-    # The scheduled distance was known in advance; the median of past races is a fallback.
-    total_laps = _int_or_none(row["total_laps"]) or constants["laps"].get(name)
+    is_race = str(row["session"]) == "R"
+    # The scheduled distance was known in advance; the median of past races is a fallback, also for a sprint:
+    # the plans are about the Grand Prix, not about its nineteen laps.
+    total_laps = (_int_or_none(row["total_laps"]) if is_race else None) or constants["laps"].get(name)
 
     # Only races before this one, as every other model here: a later race is
     # hindsight. The season's first race borrows the end of the season before,
@@ -159,7 +161,6 @@ def _for_session(session_key: str, scale: float) -> dict:
     if not fitted_on:
         measured, offsets, fitted_on = _season_fits(year - 1).combined(latest=race_inputs_model.LADDER_RACES)
         fitted_on = [f"{name} {year - 1}" for name in fitted_on]
-    is_race = str(row["session"]) == "R"
 
     out: dict = {
         "session_key": session_key,
@@ -179,6 +180,7 @@ def _for_session(session_key: str, scale: float) -> dict:
         "fitted_on_count": len(fitted_on),
         "held_out": session_key in fits.by_session,
         "constants_before": None if started is None else started.isoformat(),
+        "neutralisation_profile": _when_safety_cars_come(constants),
         "compounds": compounds_model.for_race(year, int(row["round"])),
         "caveats": list(strategy_model.KNOWN_OMISSIONS),
     }
@@ -263,13 +265,13 @@ def for_live(live, scale: float = DEFAULT_SCALE, live_status: dict | None = None
     constants = _circuit_constants()
     loss = constants["pit_loss"].get(name)
     risk = constants["safety_car"].get(name)
-    total_laps = _int_or_none(live.meta.get("total_laps")) or constants["laps"].get(name)
+    is_race = str(live.meta.get("session_name", "")).lower().startswith("race")
+    total_laps = (_int_or_none(live.meta.get("total_laps")) if is_race else None) or constants["laps"].get(name)
 
     year = _year_of(live)
     fits = _season_fits(year) if year else SeasonFits(0, {}, {}, 0.0)
     measured, offsets, fitted_on = fits.combined()
 
-    is_race = str(live.meta.get("session_name", "")).lower().startswith("race")
     laps = live.laps
 
     out: dict = {
@@ -291,6 +293,7 @@ def for_live(live, scale: float = DEFAULT_SCALE, live_status: dict | None = None
         "fitted_on_count": len(fitted_on),
         "held_out": False,
         "compounds": _live_compounds(year, live_status),
+        "neutralisation_profile": _when_safety_cars_come(constants),
         "caveats": list(strategy_model.KNOWN_OMISSIONS),
     }
 
@@ -317,6 +320,11 @@ def for_live(live, scale: float = DEFAULT_SCALE, live_status: dict | None = None
         out["plans_unavailable"] = _why_no_plans(measured, loss, total_laps)
     out["tyre_sets"] = _tyre_sets(live.session_key, out, live=live, live_status=live_status)
     return out
+
+
+def _when_safety_cars_come(constants: dict) -> list[float]:
+    """As a weight for each tenth of a race. The page counts safety cars into its own plans with it (web/src/race/plans.ts)."""
+    return [round(w, 3) for w in constants.get("neutralisation_profile", ())]
 
 
 def _live_compounds(year: int | None, live_status: dict | None) -> dict | None:

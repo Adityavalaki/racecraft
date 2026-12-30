@@ -376,7 +376,8 @@ def test_the_endpoint_serves_what_the_interface_expects(client):
     for key in ("circuit", "total_laps", "pit_loss", "safety_car", "scale",
                 "degradation_measured", "degradation_used", "compound_offset_s",
                 "fitted_on", "fitted_on_count", "held_out", "caveats",
-                "degradation_curve", "plans", "plans_with_risk", "stints"):
+                "degradation_curve", "plans", "plans_with_risk", "stints",
+                "min_stops", "neutralisation_profile"):       # the page plans races of its own with these
         assert key in body, key
 
     point = body["degradation_curve"][0]["points"][0]
@@ -436,28 +437,32 @@ def test_circuits_endpoint_lists_the_constants(client):
     assert all(r["pit_loss"]["seconds"] > 0 for r in rows)
 
 
-def test_a_practice_session_ships_no_observed_wear_or_stints(lake_dir, tmp_path, monkeypatch):
+@pytest.mark.parametrize("code, name, own_laps", [("FP1", "Practice 1", None), ("S", "Sprint", 19)])
+def test_a_practice_session_ships_no_observed_wear_or_stints(lake_dir, tmp_path, monkeypatch, code, name, own_laps):
     """
     A practice session mixes fuel runs, qualifying simulations and out-laps, and
     its "stints" are cars going through the pit lane — a field average of four
     stops, which is not a strategy. The modelled line still holds, because it is
     fitted on races and belongs to the season. The observed side does not.
+
+    The plans it carries are for the Grand Prix, in a sprint too, which has a
+    distance of its own and no stops to plan.
     """
-    session_key = f"{YEAR}_01_FP1"
+    session_key = f"{YEAR}_01_{code}"
     laps = _race(session_key, seed=9)
     tables = {
         "sessions": pd.DataFrame({
             "session_key": [session_key], "event_name": ["Sakhir Grand Prix"],
-            "country": ["Sakhir"], "location": ["Sakhir"], "session_name": ["Practice 1"],
+            "country": ["Sakhir"], "location": ["Sakhir"], "session_name": [name],
             "date_utc": [pd.Timestamp(f"{YEAR}-03-01 11:00", tz="UTC")],
             "t0_utc": [pd.Timestamp(f"{YEAR}-03-01 10:00", tz="UTC")],
-            "start_t": [0.0], "total_laps": [None], "circuit_rotation_deg": [0.0],
+            "start_t": [0.0], "total_laps": [own_laps], "circuit_rotation_deg": [0.0],
             "fastf1_version": ["test"], "ingested_at": [pd.Timestamp.now(tz="UTC")]}),
         "laps": laps,
         "track_status": pd.DataFrame({"session_key": [session_key], "t": [0.0],
                                       "status": ["1"], "message": ["AllClear"]}),
     }
-    lake.write_session(tables, YEAR, 1, "FP1", lake=lake_dir)
+    lake.write_session(tables, YEAR, 1, code, lake=lake_dir)
     insight._season_cache.clear()
 
     out = insight.for_session(session_key)
@@ -470,7 +475,7 @@ def test_a_practice_session_ships_no_observed_wear_or_stints(lake_dir, tmp_path,
     # What belongs to the circuit and the season is still served: the line, the
     # pit loss and the plans are all measured from races, not from this session.
     assert out["degradation_measured"]
-    assert out["plans"]
+    assert sum(out["plans"][0]["stint_laps"]) == out["total_laps"] == TOTAL_LAPS
     assert out["pit_loss"]["seconds"] == pytest.approx(PIT_LOSS, abs=2.0)
 
     race = insight.for_session(f"{YEAR}_01_R")
@@ -487,6 +492,7 @@ def test_the_strategy_tab_and_the_simulator_use_the_same_safety_car_timing(lake_
     constants = insight._circuit_constants()
     assert "neutralisation_profile" in constants
     out = insight.for_session(f"{YEAR}_02_R")
+    assert out["neutralisation_profile"] == [1.0] * 10         # too few races here to measure it: evenly
     assert out["plans_with_risk"], "nothing costed with safety cars"
 
 
