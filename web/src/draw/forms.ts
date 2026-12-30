@@ -29,7 +29,7 @@ import {
   timeAt,
   type Place,
 } from "../race/engine";
-import { tried, type Plan } from "../race/plans";
+import { before, stints, tried, type Plan } from "../race/plans";
 import type { Driver, Message } from "../race/race";
 import { TY, kind, teamN } from "../views/parts";
 import type { Paint } from "./paint";
@@ -441,13 +441,15 @@ let odds: ReturnType<typeof ODDS>,
   tries: Try[] = [],
   ringAt: (u: number) => number[] = () => [0, 0, 0, 0],
   ringLut: number[][] = [];
-/** A row of the picture of whole races: how high, how large its dots, the tyre of every lap, the stops, whether the driver lacks a
-    set for it, what stands at its end and how loud, and the number of its mix, which a press on it chooses. */
+/** A row of the picture of whole races: how high, how large its dots, the tyre of every lap, the stops, the laps that were on each
+    set before, whether the driver lacks one, what stands at its end and how loud, and the number of its mix, which a press on it
+    chooses. */
 interface Try {
   y: number;
   r: number;
   k: string;
   stops: number[];
+  old: number[];
   no: boolean;
   t: string;
   b: number;
@@ -457,32 +459,37 @@ interface Try {
 const planRows = (): Try[] => {
   const q = tried();
   if (!q) return [];
-  const { b, all, mine } = q,
+  const { b, all, mine, have } = q,
     d = BY[S.sel],
     here = b.here && O.find(o => o.d == d),
     real = here ? d.tyre.slice(0, doneLap(here)) : "",
     u = GEO.h / (all.length + (b.here ? 5.4 : 3.6)),
     pt = wide() / b.laps,
-    run = (p: Plan) => [...p.stops, b.laps].map((l, i) => p.tyres[i].repeat(l - (i && p.stops[i - 1]))).join(""),
     end = (p: Plan) => {
       const more = p.cost - all[0].cost;
       return p.lack ? "no set" : more < 0.05 ? "Best" : `+${more.toFixed(1)} s`;
     },
-    row = (p: Plan, at: number, r: number, b: number): Try => ({
-      y: TOP() - at * u,
-      r,
-      k: run(p),
-      stops: p.stops,
-      no: !!p.lack,
-      t: end(p),
-      b,
-      mix: p.mix + 1,
-    }),
+    row = (p: Plan, at: number, r: number, loud: number): Try => {
+      const lens = stints(b, p.stops);
+      return {
+        y: TOP() - at * u,
+        r,
+        k: lens.map((n, i) => p.tyres[i].repeat(n)).join(""),
+        stops: p.stops,
+        old: have && !p.lack ? before(p.tyres, lens, have) : [],
+        no: !!p.lack,
+        t: end(p),
+        b: loud,
+        mix: p.mix + 1,
+      };
+    },
     small = clamp(Math.min(pt * 0.34, u * 0.26), 1.3, 5);
   return [
     row(mine, 1.5, clamp(Math.min(pt * 0.47, u * 0.44), 2, 9), 2),
     ...all.map((p, i) => row(p, 3.6 + i, small, +(p.mix == mine.mix))),
-    ...(real ? [{ y: TOP() - (4.7 + all.length) * u, r: small, k: real, stops: [], no: false, t: "", b: 0, mix: 0 }] : []),
+    ...(real
+      ? [{ y: TOP() - (4.7 + all.length) * u, r: small, k: real, stops: d.pit.filter(l => l < real.length), old: [], no: false, t: "", b: 0, mix: 0 }]
+      : []),
   ];
 };
 const PLANX = (l: number) => left() + (wide() * l) / (R.basis?.laps ?? N); // a practice has other laps than the race
@@ -744,9 +751,13 @@ export const F = {
     },
     dotN(n, o) {
       const q = tries[(n / LAPS) | 0],
-        k = q?.k[n % LAPS];
+        l = n % LAPS,
+        k = q?.k[l];
       if (!k) return;
-      o[0] = PLANX((n % LAPS) + 1);
+      // the laps of a set stand a little closer together, so that a stop is a gap also where the next set is of the same tyre
+      const from = q.stops.findLast(s => s <= l) ?? 0,
+        to = q.stops.find(s => s > l) ?? q.k.length;
+      o[0] = PLANX(l + 1 + lerp(from && 0.35, to < q.k.length ? -0.35 : 0, (l - from) / (to - from - 1 || 1)));
       o[1] = q.y;
       o[3] = q.r;
       o[7] = q.no ? 0 : 1;
@@ -760,16 +771,14 @@ export const F = {
       const roomy = GEO.w > 460,
         over = (r: Try, t: string): Tag => ({ x: left() - 4, y: r.y + r.r + 13, t, a: "l" }),
         real = tries.find(r => !r.mix),
-        last = q.mine.stops.length - 1;
+        at = q.mine.stops.map(l => PLANX(l + 0.5)),
+        stop = (x: number, t: string | number): Tag => ({ x, y: a.y - a.r - 13, t: String(t), a: "c", b: 1 });
       return [
         ...tries.filter(r => r.t).map((r): Tag => ({ x: PLANX(q.b.laps) + 13, y: r.y, t: r.t, a: "l", b: r.b })),
-        ...q.mine.stops.map((l, i): Tag => ({
-          x: PLANX(l + 0.5),
-          y: a.y - a.r - 13,
-          t: (roomy && (i == last || PLANX(q.mine.stops[1]) - PLANX(l) > 60) ? "Stop on lap " : "") + l,
-          a: "c",
-          b: 1,
-        })),
+        // where they would touch, one speaks for both
+        ...(at[1] - at[0] < (roomy ? 112 : 28)
+          ? [stop((at[0] + at[1]) / 2, roomy ? `Stops on laps ${q.mine.stops.join(" and ")}` : q.mine.stops.join(", "))]
+          : q.mine.stops.map((l, i) => stop(at[i], roomy ? `Stop on lap ${l}` : l))),
         over(a, "Your plan"),
         ...(roomy ? [over(tries[1], "The best race on every mix of tyres")] : []),
         ...(real ? [over(real, `What ${BY[S.sel].sn} has done so far`)] : []),
@@ -1304,7 +1313,8 @@ export const dotSay = (n: Name, k: number): string => {
   if (n == "plans") {
     const q = tries[(k / LAPS) | 0],
       t = q?.k[l],
-      old = l + 1 - (q?.stops.findLast(s => s <= l) ?? 0);
+      set = q?.stops.filter(s => s <= l).length ?? 0,
+      old = l + 1 - (set && q.stops[set - 1]) + (q?.old[set] ?? 0);
     return !t
       ? ""
       : !q.mix

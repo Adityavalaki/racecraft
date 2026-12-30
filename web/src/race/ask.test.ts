@@ -69,6 +69,28 @@ test("a server that fails is asked again after a while", async () => {
   expect(lacks("insight")).toBe("Measuring how the tyres wear.");
 });
 
+test("what a plan is made from comes with the tyre sets, or without them when there are none", async () => {
+  const wear = { degradation_curve: [{ compound: "SOFT", points: [] }] },
+    last = () => asked.at(-1)!.url.split("/").at(-1);
+  open("2026_20_R");
+  lacks("insight");
+  expect(asked.map((q) => q.url.split("/")[4].split("?")[0])).toEqual(["insight", "tyre-sets"]);
+  await asked[0].answer(wear);
+  expect(lacks("insight")).toBe("Measuring how the tyres wear.");
+  await asked[1].answer({ cars: [{ driver: "AAA", at_start: { SOFT: { new: 1, used: [{ laps: 3 }] } } }] });
+  expect(lacks("insight")).toBe("");
+  expect(R.sets.AAA.SOFT).toEqual([1, [3]]);
+
+  open("2026_19_R");
+  lacks("insight");
+  await asked[3].answer({ detail: "Internal Server Error" }, 500);
+  await asked[2].answer(wear);
+  expect(lacks("insight")).toBe("");
+  await vi.advanceTimersByTimeAsync(5000); // no screen looks for the sets, and still they are asked for again
+  expect(last()).toBe("tyre-sets");
+  expect(asked.filter((q) => q.url.includes("2026_19_R/tyre-sets"))).toHaveLength(2);
+});
+
 test("an answer for the session before does not land on the next one", async () => {
   open("2026_20_R");
   lacks("standings");

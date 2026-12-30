@@ -15,7 +15,7 @@ const softs = (k: string) => TY[k][0].toLowerCase() + "s",
         now: () => tried()?.mine.stops[i] ?? null,
         then: (v: number[]) => {
           v[0] ||= tried()!.mine.mix + 1; // the tyres stay the same while a stop moves
-          if (v[1] >= v[2]) v[2 - i] = 0;
+          if (v[1] && v[2] && "" + tried()!.mine.stops != "" + v.slice(1, 3)) v[2 - i] = 0; // the two of them cannot be
         },
       },
     );
@@ -65,7 +65,7 @@ export const whatif: Screen = {
     return (
       `<div style="position:absolute;inset:0;display:grid;grid-template-rows:${tall ? "auto auto " : ""}minmax(0,1fr)${tall ? " auto" : ""};gap:12px">` +
       (tall
-        ? `<div style="display:flex;gap:${w > 470 ? 24 : 14}px">${big(more(mine, all[0]).toFixed(1) + " s", "over the best plan")}${big(b.pit.toFixed(1) + " s", "for a stop here")}${b.risk == null ? "" : big(share_(b.risk), "chance of a safety car")}</div>` +
+        ? `<div style="display:grid;grid-template-columns:max-content max-content 1fr;gap:${w > 470 ? 24 : 14}px">${mine.lack ? big("–", few(mine, have)) : big(more(mine, all[0]).toFixed(1) + " s", "over the best plan")}${big(b.pit.toFixed(1) + " s", "for a stop here")}${b.past ? big(String(b.past[0]), `real or virtual safety car${b.past[0] == 1 ? "" : "s"} in ${plural(b.past[1], "race")} here`) : ""}</div>` +
           `<div class="d" style="display:flex;gap:18px;font-size:14px"><span>Seconds lost to</span>${[
             ["worn tyres", 0.38],
             ["stops", 0.9],
@@ -88,9 +88,9 @@ export const whatif: Screen = {
       (tall
         ? `<p class="d" style="margin:0;font-size:14px">${
             v[3]
-              ? `Over 2,000 simulated races. A stop under a safety car costs 39% less, and this plan gets one in ${share_(mine.cheap)} of them.`
+              ? `Over 2,000 simulated races, in which a stop under a safety car costs 39% less. This plan gets one in ${share_(mine.cheap)} of them.`
               : "For a dry race, from worn tyres and stops alone. It knows no traffic, and no tyre that suddenly gives up. Our model stops about five laps later than real teams do."
-          }</p>`
+          }${b.most < b.laps ? ` A set may do ${b.most} laps at most in this race.` : ""}${have ? "" : " Every set counts as new."}</p>`
         : "") +
       "</div>"
     );

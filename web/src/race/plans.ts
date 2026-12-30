@@ -10,12 +10,14 @@ export interface Basis {
   /** by tyre: the seconds it gets slower with every lap, and how much slower a new one is than a new soft */
   wear: Record<string, number>;
   slow: Record<string, number>;
-  /** the fewest stops the rules allow */
+  /** the fewest stops the rules allow, and the most laps they allow on a set */
   least: number;
-  /** safety cars: how many a race has, when they come, as a weight for each part of the race, and the chance of one; null: unknown */
+  most: number;
+  /** safety cars: how many a race has, when they come, as a weight for each part of the race, and what that was counted from: so many
+      in so many earlier races here; null: nobody has counted */
   cars: number;
   when: number[];
-  risk: number | null;
+  past: [cars: number, races: number] | null;
   /** the session on screen is that Grand Prix, and not one before it */
   here: boolean;
 }
@@ -48,7 +50,8 @@ const CHEAP = 0.61,
   SHORT = 10,
   RACES = 2000,
   NEVER = 255;
-const loss = (b: Basis, k: string, n: number) => (b.wear[k] * n * (n + 1)) / 2;
+/** What a set loses in n laps; old: the laps that were on it before */
+const loss = (b: Basis, k: string, n: number, old: number) => b.wear[k] * n * ((n + 1) / 2 + old);
 /** The other orders of a mix. */
 const orders = (m: string): string[] =>
   m.length < 2
@@ -84,8 +87,10 @@ function draw(b: Basis): Races {
   return { w, out, next };
 }
 /** Runs the stops of a plan through all of them: how often each set was on for how many laps, how many whole stops were paid for,
-    and how often one was cheap. A stop that is due later is made as soon as a safety car is out. */
-function through({ w, out, next }: Races, laps: number, stops: number[]) {
+    and how often one was cheap. A stop that is due later is made as soon as a safety car is out and the sets after it may last.
+    shortcut: where the rules limit a set, the laps from before the race count only in the plan itself, not in a stop that comes
+    forward. Worth it when such a race comes back and drivers have used sets for it. */
+function through({ w, out, next }: Races, laps: number, stops: number[], most: number) {
   const on = [...stops, 0].map(() => new Float64Array(laps + 1));
   let paid = 0,
     cheap = 0;
@@ -93,7 +98,7 @@ function through({ w, out, next }: Races, laps: number, stops: number[]) {
     let from = 0,
       any = 0;
     for (let i = 0; i < stops.length; i++) {
-      const at = Math.min(stops[i], next[o + from + READY]),
+      const at = Math.min(stops[i], from + most, next[o + Math.max(from + READY, laps - most * (stops.length - i))]),
         c = out[o + at];
       on[i][at - from]++;
       paid += c ? CHEAP : 1;
@@ -110,15 +115,17 @@ function through({ w, out, next }: Races, laps: number, stops: number[]) {
 /** Which tyre of a mix the driver has too few sets of. */
 const lacking = (mix: string, have?: Sets) =>
   (have && [...new Set(mix)].find(k => (have[k]?.length ?? 0) < mix.split(k).length - 1)) || "";
-/** What it adds that some of the sets are used: the freshest goes on for the longest stint. */
-const worn = (b: Basis, tyres: string, lens: number[], have: Sets) => {
-  let s = 0;
+/** How many laps each set of a plan is on. */
+export const stints = (b: Basis, stops: number[]) => [...stops, b.laps].map((l, i) => l - (i && stops[i - 1]));
+/** The laps that are on these sets before: of one kind of tyre the freshest goes on for the longest stint. */
+export const before = (tyres: string, lens: number[], have: Sets) => {
+  const a = lens.map(() => 0);
   for (const k of new Set(tyres))
-    lens
-      .filter((_, i) => tyres[i] == k)
-      .sort((x, y) => y - x)
-      .forEach((n, i) => (s += b.wear[k] * have[k][i] * n));
-  return s;
+    [...a.keys()]
+      .filter(i => tyres[i] == k)
+      .sort((i, j) => lens[j] - lens[i])
+      .forEach((i, n) => (a[i] = have[k][n]));
+  return a;
 };
 /** Every choice of n laps to stop on. given: laps that are settled, 0 where one is free; no set is on for less than `short` laps
     unless the given ones leave no other way. */
@@ -141,16 +148,21 @@ function cheapest(b: Basis, runs: [mix: number, tyres: string][], have?: Sets, r
     if (!here.length) continue;
     const all = [SHORT, 1].map(short => laps(n, given, b.laps, short)).find(a => a.length) ?? [];
     for (const stops of all) {
-      const lens = [...stops, b.laps].map((l, i) => l - (i && stops[i - 1])),
-        run = races && through(races, b.laps, stops),
+      const lens = stints(b, stops),
+        fit = here
+          .map(q => ({ ...q, on: have && !q.lack ? before(q.t, lens, have) : [] }))
+          .filter(q => lens.every((l, i) => l + (q.on[i] ?? 0) <= b.most));
+      if (!fit.length) continue;
+      const run = races && through(races, b.laps, stops, b.most),
         pit = (run?.paid ?? n) * b.pit;
-      for (const { mix, t, lack } of here) {
-        // like the server: a slower kind of tyre is counted over the planned laps, whenever a stop comes forward
-        let wear = have && !lack ? worn(b, t, lens, have) : 0;
+      for (const { mix, t, lack, on } of fit) {
+        let wear = 0;
         for (let i = 0; i <= n; i++) {
-          wear += b.slow[t[i]] * lens[i];
-          if (!run) wear += loss(b, t[i], lens[i]);
-          else for (let l = 1; l <= b.laps; l++) if (run.on[i][l]) wear += (run.on[i][l] / RACES) * loss(b, t[i], l);
+          const k = t[i],
+            old = on[i] ?? 0;
+          wear += b.slow[k] * lens[i]; // like the server: over the planned laps, whenever a stop comes forward
+          if (!run) wear += loss(b, k, lens[i], old);
+          else for (let l = 1; l <= b.laps; l++) if (run.on[i][l]) wear += (run.on[i][l] / RACES) * loss(b, k, l, old);
         }
         if (wear + pit < (won[mix]?.cost ?? Infinity))
           won[mix] = { mix, tyres: t, stops, cost: wear + pit, wear, pit, cheap: run?.cheap ?? 0, lack };
@@ -161,13 +173,21 @@ function cheapest(b: Basis, runs: [mix: number, tyres: string][], have?: Sets, r
 }
 /** Every mix at its best, the cheapest first and those the driver has no sets for last; risky: safety cars are counted in. */
 export function plans(b: Basis, have?: Sets, risky = false): Plan[] {
-  const mixes = MIX.map((_, i) => i).filter(i => MIX[i].length > b.least && [...MIX[i]].every(k => b.wear[k] != null));
+  const mixes = MIX.map((_, i) => i).filter(
+    i => MIX[i].length > b.least && MIX[i].length * b.most >= b.laps && [...MIX[i]].every(k => b.wear[k] != null),
+  );
   // without a safety car the order makes no difference to the sums
   return cheapest(b, mixes.flatMap(i => (risky ? orders(MIX[i]) : [MIX[i]]).map((t): [number, string] => [i, t])), have, risky ? races(b) : undefined);
 }
-/** One of them with other laps to stop on; 0: whichever is best with the other one. */
-export const tryOut = (b: Basis, p: Plan, given: number[], have?: Sets, risky = false) =>
-  cheapest(b, [[p.mix, p.tyres]], have, risky ? races(b) : undefined, given)[0] ?? p;
+/** One of them with other laps to stop on, or with the nearest that the rules allow; 0: whichever is best with the other one. */
+export function tryOut(b: Basis, p: Plan, given: number[], have?: Sets, risky = false): Plan {
+  for (let far = 0; far < b.laps; far++)
+    for (const by of [-far, far]) {
+      const [q] = cheapest(b, [[p.mix, p.tyres]], have, risky ? races(b) : undefined, given.map(l => l && Math.max(1, l + by)));
+      if (q) return q;
+    }
+  return p;
+}
 let drawn: { b?: Basis; r?: Races } = {};
 const races = (b: Basis) => (drawn.b == b ? drawn : (drawn = { b, r: draw(b) })).r!;
 

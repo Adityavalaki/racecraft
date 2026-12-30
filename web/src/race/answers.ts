@@ -260,9 +260,10 @@ export const insight = (a: Insight, r: Race): Partial<Answers> => ({
           wear: byLetter(a.degradation_used),
           slow: byLetter(a.compound_offset_s),
           least: a.min_stops ?? 0,
+          most: a.max_stint ?? Infinity,
           cars: a.safety_car?.periods_per_race ?? 0.021 * a.total_laps, // what a circuit nobody has measured gets on the server too
           when: a.neutralisation_profile,
-          risk: a.safety_car?.probability ?? null,
+          past: a.safety_car && [Math.round(a.safety_car.periods_per_race * a.safety_car.races), a.safety_car.races],
           here: a.is_race,
         }
       : null,

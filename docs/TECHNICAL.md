@@ -685,7 +685,9 @@ green-flag stop costs. Spa is cheapest at 18.0 s, Imola dearest at 27.8 s.
 
 Safety car risk counts SC and VSC together and is shrunk toward the league
 average by four races, so a short history reads as "probably high" rather than
-"always": Baku 0.83 rather than 1.00, Monza 0.47 rather than 0.25.
+"always": Baku 0.83 rather than 1.00, Monza 0.47 rather than 0.25. What if shows the
+plain count instead ("6 real or virtual safety cars in 3 races here"): its simulated
+races are drawn at that rate, and next to them the shrunk chance contradicted itself.
 
 **A trap worth knowing about:** FastF1's location names drift between seasons.
 Monaco became "Monte Carlo" in 2026 and Miami became "Miami Gardens" in 2025,
@@ -925,6 +927,12 @@ one year: teams answered it by having one car back the field up to make a pit
 window for the other, and it was deleted from the 2026 regulations. A model that
 had assumed "2025 onward" would now be putting an extra stop into every Monaco
 race it is asked about.
+
+**And some limit the laps on a set.** At Lusail a set could do 18 laps in 2023, 25 in
+2025 and 27 in 2026, with the laps from before the race counted; 2024 had no limit.
+`race_inputs.longest_stint` holds that the same way, one race at a time. What if and
+Strategy keep to it. The race simulator does not yet, so a study of a Lusail race can
+still name a plan with a longer stint.
 
 **A wet race is a different race.** Three of the 2025 races ran mostly on
 intermediates — Australia at 81% of laps, Silverstone at 74%, Spa at 27% — and a

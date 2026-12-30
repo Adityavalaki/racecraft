@@ -17,7 +17,7 @@ const cars = [car("AAA", 1, 90, 12, { tyre: "MMMMSSSSSSSS", pit: [4] }), car("BB
     is_race: true,
     total_laps: 71,
     pit_loss: { seconds: 21.6 },
-    safety_car: { periods_per_race: 2, probability: 0.836 },
+    safety_car: { periods_per_race: 2, races: 4, probability: 0.836 },
     degradation_curve: [{ compound: "SOFT", points: [] }],
     degradation_used: { SOFT: 0.0569, MEDIUM: 0.0563, HARD: 0.0686 },
     compound_offset_s: { SOFT: 0, MEDIUM: 0.058, HARD: 0.18 },
@@ -55,7 +55,7 @@ test("the best plan stands there first, and a press on another mix or a move of 
   await open(real);
   expect(say()).toBe("Aaa does best on softs to lap 24, softs to lap 48, then mediums.");
   expect(sliders()).toEqual(["First stop 24", "Second stop 48"]);
-  expect(figure()).toMatch(/0\.0 s.*over the best plan.*21\.6 s.*84%/s);
+  expect(figure()).toMatch(/0\.0 s.*over the best plan.*21\.6 s.*>8<.*real or virtual safety cars in 4 races here/s);
 
   choose("whatif", 0, number("SM"));
   expect(say()).toBe("Softs to lap 36, then mediums, would cost Aaa 2.8 s more than the best plan.");
@@ -89,7 +89,7 @@ test("safety cars counted in change what is best, and the note says how", async 
   const without = say();
   choose("whatif", 3, 1);
   expect(say()).not.toBe(without);
-  expect(figure()).toMatch(/simulated races.*this plan gets one in \d\d% of them/s);
+  expect(figure()).toMatch(/simulated races.*This plan gets one in \d\d% of them/s);
 });
 
 test("a plan asks for sets that the driver has", async () => {
@@ -97,10 +97,26 @@ test("a plan asks for sets that the driver has", async () => {
   expect(figure()).toContain("Aaa has no hards");
   choose("whatif", 0, number("SMM"));
   expect(say()).toBe("Aaa has only 1 set of mediums for this plan.");
-  expect(figure()).toContain("Only 1 set of mediums");
+  expect(figure()).toMatch(/>–<\/span><br><span class="d">only 1 set of mediums/); // and no seconds, which would be made up
+  expect(figure()).not.toContain("over the best plan");
   S.sel = "BBB"; // nobody knows this driver's sets, so nothing is said about them
   S.riv = "AAA";
   expect(say()).toMatch(/would cost Bbb 1\.2 s more/);
+  expect(figure()).toContain("Every set counts as new.");
+});
+
+test("in a race that limits the laps on a set the stops keep to it, and it says so", async () => {
+  await open({ ...real, total_laps: 57, max_stint: 25 }); // Qatar 2025
+  const laps = () => sliders().map(s => +s.split(" ").at(-1)!),
+    longest = () => Math.max(...[0, ...laps()].map((l, i, a) => (a[i + 1] ?? 57) - l));
+  expect(laps()).toHaveLength(2);
+  expect(longest()).toBeLessThanOrEqual(25);
+  expect(figure()).toContain("A set may do 25 laps at most in this race.");
+  for (const [i, l, is] of [[1, 20, 20], [2, 44, 44], [2, 50, 50], [1, 40, 25], [2, 33, 33]]) {
+    choose("whatif", i, l);
+    expect(longest()).toBeLessThanOrEqual(25);
+    expect(laps()[i - 1]).toBe(is); // the nearest lap to the one that was wanted
+  }
 });
 
 test("before the Grand Prix it plans that race, and does not count what is still to change", async () => {
@@ -129,4 +145,25 @@ test("the picture has a row for the plan, one for every mix, and one for the lap
   expect(FO.mixAt(11 * FO.LAPS)).toBe(0); // the real race is no plan to choose
   expect(FO.dotSay("plans", 25)).toBe("<b>Softs</b> on lap 26, 2 laps old: 0.1 s slower than new");
   expect(FO.dotSay("plans", 11 * FO.LAPS + 4)).toMatch(/^<b>Aaa<\/b>, lap 5/);
+
+  // a stop can be seen between two sets of the same tyre as well: the dots stand further apart there, also in the real race
+  const step = (row: number, l: number) => BP[(row * FO.LAPS + l) * 4] - BP[(row * FO.LAPS + l - 1) * 4];
+  expect(step(0, 24) / step(0, 12)).toBeGreaterThan(1.5);
+  expect(step(11, 4) / step(11, 2)).toBeGreaterThan(1.2);
+  // the words over two stops that are close to each other would touch, so they become one
+  const over = () => FO.form("plans").tags!().filter(q => q.a == "c").map(q => q.t);
+  expect(over()).toEqual(["Stop on lap 24", "Stop on lap 48"]);
+  choose("whatif", 1, 40);
+  choose("whatif", 2, 45);
+  FO.fill("plans");
+  expect(over()).toEqual(["Stops on laps 40 and 45"]);
+});
+
+test("a dot counts the laps that were on the set before the race, as the plan does", async () => {
+  await open(real, { AAA: { SOFT: [0, [7]], MEDIUM: [1, []], HARD: [0, []] } });
+  choose("whatif", 0, number("SM"));
+  FO.fresh();
+  FO.fill("plans");
+  const soft = FO.dotSay("plans", 0);
+  expect(soft).toBe("<b>Softs</b> on lap 1, 8 laps old: 0.5 s slower than new");
 });

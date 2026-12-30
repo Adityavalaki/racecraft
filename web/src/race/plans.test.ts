@@ -1,52 +1,17 @@
 /* The page plans a race with the same sums as the server. The numbers are answers of the server for two real races, from
-   api/insight.py on 30 December 2026: when a test here fails after a change to the model in Python, the page has to follow (D-046). */
+   api/insight.py on 30 December 2026. tests/test_page_plans.py holds the server against the same file, and fails when the model in
+   Python changes: then new answers go in there, and the page has to follow (D-046). */
 import { expect, test } from "vitest";
-import { MIX, plans, tryOut, type Basis, type Plan } from "./plans";
+import { MIX, plans, stints, tryOut, type Basis, type Plan } from "./plans";
+import real from "./plans.real.json";
 
 type Real = Pick<Basis, "laps" | "pit" | "wear" | "slow" | "cars" | "when"> & {
   green: [string, number][];
   /** expected seconds, and the share of races in which a stop fell under a safety car */
   risky: [string, number, number][];
 };
-const REAL: Record<string, Real> = {
-  "São Paulo 2026": {
-    laps: 71,
-    pit: 21.6,
-    wear: { S: 0.0569, M: 0.0563, H: 0.0686 },
-    slow: { S: 0, M: 0.058, H: 0.18 },
-    cars: 2,
-    when: [2.627, 0.932, 0.593, 1.102, 0.932, 0.932, 0.593, 0.763, 0.847, 0.678],
-    green: [
-      ["soft 24 > soft 24 > medium 23", 94.2],
-      ["soft 23 > soft 24 > medium 24", 94.3],
-      ["soft 24 > soft 25 > medium 22", 94.3],
-    ],
-    risky: [
-      ["soft 28 > soft 22 > medium 21", 94.7, 0.698],
-      ["soft 25 > medium 22 > soft 24", 94.8, 0.673],
-      ["soft 31 > medium 16 > soft 24", 95.1, 0.691],
-    ],
-  },
-  "Melbourne 2026": {
-    laps: 58,
-    pit: 20.27,
-    wear: { S: 0.1011, M: 0.0768, H: 0.0561 },
-    slow: { S: 0, M: 0.081, H: 0.301 },
-    cars: 3,
-    when: [3.291, 0.886, 0.633, 1.139, 1.013, 0.886, 0.506, 0.253, 0.633, 0.759],
-    green: [
-      ["medium 26 > hard 32", 88.6],
-      ["medium 27 > hard 31", 88.6],
-      ["medium 25 > hard 33", 88.7],
-    ],
-    risky: [
-      ["medium 25 > hard 16 > hard 17", 85.6, 0.832],
-      ["medium 22 > medium 16 > hard 20", 85.6, 0.801],
-      ["medium 28 > hard 16 > hard 14", 85.9, 0.833],
-    ],
-  },
-};
-const basis = (q: Real, more: Partial<Basis> = {}): Basis => ({ ...q, least: 0, risk: null, here: true, ...more });
+const REAL = real as unknown as Record<string, Real>;
+const basis = (q: Real, more: Partial<Basis> = {}): Basis => ({ ...q, least: 0, most: Infinity, past: null, here: true, ...more });
 /** The server's name of a plan, as the page has it. */
 const plan = (name: string): [Plan, number[]] => {
   const run = name.split(" > ").map(s => s.split(" ")),
@@ -83,6 +48,30 @@ test("a plan is as dear as the sets of the driver make it", () => {
   // the freshest set goes on for the longest stint: 30 laps on the new one, 11 on the one with ten laps
   const two = { S: [0, 10], M: [0], H: [0] };
   expect(tryOut(b, ...plan("soft 11 > soft 30 > medium 30"), two).cost - tryOut(b, ...plan("soft 11 > soft 30 > medium 30")).cost).toBeCloseTo(0.0569 * 10 * 11, 5);
+});
+
+test("the laps that are on a set before count over all the laps it runs, also when a safety car brings the stop forward", () => {
+  const b = basis(REAL["São Paulo 2026"]),
+    late = (old: number) => tryOut(b, ...plan("medium 61 > hard 10"), { S: [], M: [0], H: [old] }, true).cost;
+  // the hard is planned for ten laps; in 20,000 races of model/simulate.py it runs 40.6 on average
+  expect(Math.abs((late(18) - late(0)) / (0.0686 * 18) - 40.6)).toBeLessThan(1);
+});
+
+test("where the rules limit the laps on a set, no plan and no choice goes beyond", () => {
+  const b = basis(REAL["Melbourne 2026"], { laps: 57, most: 25 }), // Qatar 2025
+    longest = (p: Plan, on = 0) => Math.max(...stints(b, p.stops).map(l => l + on));
+  for (const risky of [false, true]) {
+    const all = plans(b, undefined, risky);
+    expect(all.length).toBeGreaterThan(5);
+    expect(all.every(p => p.stops.length == 2 && longest(p) <= 25)).toBe(true);
+    for (const given of [[1, 0], [50, 0], [0, 10], [0, 56], [25, 30], [5, 50]]) expect(longest(tryOut(b, all[0], given, undefined, risky))).toBeLessThanOrEqual(25);
+  }
+  // what was driven on a set before the race counts too: these softs may do 22 laps, and a stop that is wanted later comes on lap 22
+  const mms = plans(b, { S: [3], M: [0, 0], H: [] }).find(p => MIX[p.mix] == "SMM")!;
+  expect(tryOut(b, { ...mms, tyres: "SMM" }, [45, 0], { S: [3], M: [0, 0], H: [] }).stops[0]).toBe(22);
+  // with eight laps on all of them three sets do not reach the flag
+  expect(plans(b, { S: [8, 8, 8], M: [8, 8], H: [8, 8] }).filter(p => !p.lack)).toEqual([]);
+  expect(plans({ ...b, most: 18 })).toEqual([]);
 });
 
 test("a stop that is given stays, and the other one goes where it is best with it", () => {

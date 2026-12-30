@@ -46,8 +46,8 @@ export const FIRST_ROUND: Partial<Answers> = {
   deg: { SOFT: [0, 0.1] },
   pitloss: 20,
   basis: {
-    laps: 12, pit: 20, wear: { S: 0.1, M: 0.08, H: 0.06 }, slow: { S: 0, M: 0.1, H: 0.3 }, least: 0,
-    cars: 1, when: [], risk: null, here: true,
+    laps: 12, pit: 20, wear: { S: 0.1, M: 0.08, H: 0.06 }, slow: { S: 0, M: 0.1, H: 0.3 }, least: 0, most: Infinity,
+    cars: 1, when: [], past: null, here: true,
   },
   sets: { AAA: { SOFT: [1, []], MEDIUM: [0, [3, 5]] } },
 };

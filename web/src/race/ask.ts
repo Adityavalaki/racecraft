@@ -44,6 +44,8 @@ const none = (p: Part): string => {
     ? "The forecast needs this weekend's practice or qualifying, and it is not on this computer yet."
     : "";
 };
+/** The sets are here, or it is clear that they are not coming. */
+const setsIn = (): Promise<void> | undefined => ask("sets");
 const stop = (signal: AbortSignal) => {
   const at = since();
   return api.pitWindows(R.id, R.t0 + at + 0.5, signal).then(a => ({ a, at }));
@@ -69,7 +71,8 @@ const PARTS = {
   insight: part(
     "Measuring how the tyres wear.",
     s =>
-      api.insight(R.id, s).then(a => ({
+      // with the sets, so that no plan is named that the driver has no tyres for
+      Promise.all([api.insight(R.id, s), setsIn()]).then(([a]) => ({
         ...a,
         notes: a.degradation_curve.length
           ? []
@@ -89,6 +92,7 @@ export type Part = keyof typeof PARTS;
 const AHEAD: Part[] = ["quali", "sets", "standings", "title", "crews", "mates", "starts", "review"];
 
 let state: Partial<Record<Part, string>> = {}; // "" it is here, a sentence it is not, nothing: nobody asked
+let sent: Partial<Record<Part, Promise<void>>> = {};
 let here = new AbortController(); // ends with the session
 let came = () => {};
 /** What to do when an answer is in, or when it is clear that there is none. */
@@ -107,6 +111,7 @@ async function send(p: Part) {
       setTimeout(() => {
         if (signal.aborted) return;
         delete state[p];
+        if (p == "sets") void ask(p); // no screen waits for them by itself, so none would ask again
         came();
       }, 5000);
     }
@@ -116,12 +121,15 @@ async function send(p: Part) {
   came();
 }
 
+/** Sends for it, unless somebody has. */
+const ask = (p: Part): Promise<void> | undefined => (state[p] == null ? (sent[p] = send(p)) : sent[p]);
+
 /** "" when the answer is here, else what to show in its place. The first to look sends for it. */
 export function lacks(p: Part): string {
   const no = none(p);
   if (no) return no;
   if (p == "win" && state.win == "" && !R.win.some(q => q.at == since())) delete state.win; // every lap and every stop has its own
-  if (state[p] == null) void send(p);
+  void ask(p);
   return p == "win" && R.win.some(q => q.at <= S.t) ? "" : (state[p] ?? ""); // an earlier one will do for the moment
 }
 
@@ -133,8 +141,9 @@ export function fresh(again: boolean, newest = "") {
   here.abort();
   here = new AbortController();
   state = {};
+  sent = {};
   const { signal } = here;
   setTimeout(async () => {
-    for (const p of AHEAD) if (!signal.aborted && state[p] == null && !none(p)) await send(p);
+    for (const p of AHEAD) if (!signal.aborted && state[p] == null && !none(p)) await ask(p);
   }, 1500); // the picture first
 }
