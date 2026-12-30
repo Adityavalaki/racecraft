@@ -337,7 +337,8 @@ Gaps are derived the way broadcast timing derives them, from line-crossing
 times, because the public feed carries no interval field. A car is only shown
 as lapped when the leader had completed more laps *at the moment that car last
 crossed the line*; comparing current lap counts would label the whole field
-"+1 LAP" for most of every lap.
+"+1 LAP" for most of every lap. An interval times both cars on the same lap, the
+last one of the car behind (BUG-052).
 
 ### Race control
 
