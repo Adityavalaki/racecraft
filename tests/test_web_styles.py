@@ -12,13 +12,17 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-STYLES = Path(__file__).resolve().parents[1] / "web" / "src" / "ui" / "page.css"
-CSS = re.sub(r"/\*.*?\*/", "", STYLES.read_text(encoding="utf-8"), flags=re.S)
+import pytest
+
+SRC = Path(__file__).resolve().parents[1] / "web" / "src"
+CSS, SIMPLE = (re.sub(r"/\*.*?\*/", "", (SRC / name).read_text(encoding="utf-8"), flags=re.S)
+               for name in ("ui/page.css", "simple/styles.css"))             # one for each view (D-048)
 
 
-def test_every_brace_closes_a_block():
+@pytest.mark.parametrize("css", [CSS, SIMPLE], ids=["aesthetic", "simple"])
+def test_every_brace_closes_a_block(css):
     depth = 0
-    for number, line in enumerate(CSS.splitlines(), start=1):
+    for number, line in enumerate(css.splitlines(), start=1):
         for ch in line:
             depth += (ch == "{") - (ch == "}")
             assert depth >= 0, f'a "}}" with nothing to close, near line {number}'

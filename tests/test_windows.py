@@ -14,6 +14,7 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 from fastapi import HTTPException
 
+from racecraft import look
 from racecraft.app import main
 from racecraft.app.windows import FEATURES, FeatureWindows
 
@@ -107,23 +108,29 @@ def test_the_page_and_the_app_agree_on_the_features():
     """web/src/views/index.ts lists the same ids in its menu; a screen missing from either opens nothing."""
     source = (WEB / "views" / "index.ts").read_text(encoding="utf-8")
     menu = source.split("GROUPS", 1)[1].split("];", 1)[0]
-    assert re.findall(r'"([a-z]+)"', menu) == list(FEATURES)
+    simple = (WEB / "simple" / "features.ts").read_text(encoding="utf-8")
+    others = re.findall(r'id: "([a-z]+)".*poppable: true', simple)
+    assert len(others) == 13
+    shown = re.findall(r'"([a-z]+)"', menu)
+    assert shown + [name for name in others if name not in shown] == list(FEATURES)
 
 
 def test_a_window_has_the_ground_of_the_page_before_the_page_is_there(tmp_path, monkeypatch):
     styles = (WEB / "ui" / "page.css").read_text(encoding="utf-8")
-    monkeypatch.setattr(main.config, "DATA_DIR", tmp_path)
-    assert main.look() == "light"                    # nobody has chosen yet
-    for name, colours in main.LOOKS.items():
-        block = styles.split(f'[data-look="{name}"] {{', 1)[1].split("}", 1)[0]
-        assert [re.search(rf"--{v}: (#\w+);", block)[1].upper() for v in "gk"] == list(colours)
-        assert main.keep_look(name) == {"ok": True}
-        assert main.look() == name
+    simple = (WEB / "simple" / "styles.css").read_text(encoding="utf-8")
+    monkeypatch.setattr(main.config, "DATA_DIR", tmp_path / "new")
+    assert look.look() == "light"                    # nobody has chosen yet
+    for name, colours in look.LOOKS.items():
+        block, inks = (simple, ("ground", "ink")) if name == "simple" else (styles.split(f'[data-look="{name}"] {{', 1)[1], "gk")
+        assert [re.search(rf"--{v}: (#\w+);", block)[1].upper() for v in inks] == list(colours)
+        assert look.keep_look(name) == {"ok": True}
+        assert look.look() == name
+        assert look.page() == ("simple.html" if name == "simple" else "index.html")
         assert colours[0] in main.starting()
     with pytest.raises(HTTPException):
-        main.keep_look("../dark")
-    main.look_file().write_text("mauve", encoding="utf-8")          # changed by hand
-    assert main.look() == "light"
+        look.keep_look("../dark")
+    look.look_file().write_text("mauve", encoding="utf-8")          # changed by hand
+    assert look.page() == "index.html"
     assert "&lt;module&gt;" in main.failed("Error in <module>", tmp_path / "app.log")
 
 

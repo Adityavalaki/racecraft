@@ -26,7 +26,8 @@ from urllib.parse import urlencode
 log = logging.getLogger(__name__)
 
 # The screens a window can hold, and their names. The page has the same list
-# (web/src/views/index.ts); anything else is refused before a window is made.
+# (web/src/views/index.ts); anything else is refused before a window is made. The
+# simple view (web/src/simple/features.ts) calls three of them by another name.
 FEATURES: dict[str, str] = {
     "replay": "Replay",
     "timing": "Timing",
@@ -44,6 +45,9 @@ FEATURES: dict[str, str] = {
     "mates": "Teammates",
     "starts": "Starts",
     "quali": "Qualifying",
+    "tower": "Timing tower",
+    "teammates": "Teammates",
+    "qualifying": "Qualifying laps",
 }
 
 # A lake session code (2024_01_R) or the live key: nothing that could reach a URL oddly.

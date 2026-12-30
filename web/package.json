@@ -11,9 +11,17 @@
   },
   "dependencies": {
     "@fontsource-variable/google-sans-flex": "6.0.0",
-    "@fontsource-variable/science-gothic": "6.0.0"
+    "@fontsource-variable/science-gothic": "6.0.0",
+    "@fontsource/inter": "5.3.0",
+    "@fontsource/jetbrains-mono": "5.3.0",
+    "@fontsource/titillium-web": "5.3.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
   },
   "devDependencies": {
+    "@testing-library/react": "16.0.1",
+    "@types/react": "18.3.12",
+    "@types/react-dom": "18.3.1",
     "jsdom": "29.1.1",
     "typescript": "5.6.3",
     "vite": "7.3.8",

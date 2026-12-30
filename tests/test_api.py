@@ -378,6 +378,39 @@ def test_the_page_is_never_cached_so_a_rebuild_is_not_invisible(client, tmp_path
     assert "no-store" in response.headers.get("cache-control", "")
 
 
+def test_the_page_is_the_one_of_the_chosen_view(client, tmp_path, monkeypatch):
+    """Second windows open `/` as well, so they are of the same view (D-048)."""
+    from racecraft.api import app as app_module
+
+    monkeypatch.setattr(app_module, "WEB_DIST", tmp_path)
+    monkeypatch.setattr(app_module.look.config, "DATA_DIR", tmp_path)
+    for name in ("index", "simple"):
+        (tmp_path / f"{name}.html").write_text(name, encoding="utf-8")
+    if client.get("/").status_code == 404:
+        pytest.skip("interface not built in this checkout; nothing is mounted to serve")
+    pages = []
+    for name in ("simple", "dark", "light"):
+        assert client.post(f"/api/app/look?name={name}").status_code == 200
+        pages.append(client.get("/?feature=trace&session=2024_01_R").text)
+    assert pages == ["simple", "index", "index"]
+    assert client.post("/api/app/look?name=mauve").status_code == 400
+
+
+@pytest.mark.parametrize("source", ["api.ts", "simple/api.ts"])
+def test_every_request_of_both_pages_has_an_answer(source):
+    """The two views share the server; an address that only one of them uses is easily taken for unused."""
+    import re
+    from pathlib import Path
+
+    from racecraft.api.app import app as api
+
+    text = (Path(__file__).resolve().parents[1] / "web" / "src" / source).read_text(encoding="utf-8")
+    paths = {re.sub(r"\$\{[^}]*(\}|$)", lambda m: "x" if m[1] else "", p).split("?")[0] for p in re.findall(r"[`\"](/api/[^`\"\s]*)", text)}
+    assert len(paths) > 15
+    known = [route.path_regex for route in api.routes if hasattr(route, "path_regex")]
+    assert [p for p in sorted(paths) if not any(k.fullmatch(p) for k in known)] == []
+
+
 def test_requests_arriving_together_load_a_session_once(monkeypatch, tmp_path):
     """Opening a session fires several requests at once; only one may load it."""
     import threading

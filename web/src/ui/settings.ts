@@ -1,6 +1,7 @@
 /* Settings: every choice that is not about one screen, what is on this computer and what is still to come, and what this program is. */
 import { version } from "../../package.json";
 import { api, type DataChoice } from "../api";
+import { switchView } from "../switchView";
 import { R, S, V, plural } from "../race/engine";
 import { SCR } from "../views";
 import { $ } from "../views/parts";
@@ -104,6 +105,19 @@ const SECT: Record<string, [string, () => string]> = {
   display: [
     "Display",
     () =>
+      so(
+        "View",
+        "Aesthetic is this one: the race as one moving picture. Simple shows it in panels and tables, always dark.",
+        seg(
+          "view",
+          [
+            ["simple", "Simple"],
+            ["aesthetic", "Aesthetic"],
+          ],
+          "aesthetic",
+          "View",
+        ),
+      ) +
       so(
         "Light or dark",
         "The key T switches too.",
@@ -276,6 +290,9 @@ export const miles = (on = !S.mph) => {
   figure();
 };
 const SET: Record<string, (v: string) => void> = {
+  view: v => {
+    if (v == "simple") switchView(v).catch(failed);
+  },
   dark: v => setLook({ dark: v == "1" }),
   cb: () => setLook({ cb: !LOOK.cb }),
   mph: v => miles(v == "1"),

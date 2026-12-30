@@ -30,7 +30,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from racecraft import resources
+from racecraft import look, resources
 from racecraft.api import calendar_view
 from racecraft.api import forecast
 from racecraft.api import guard
@@ -507,6 +507,12 @@ def data_choice_set(choice: Literal["last5", "season", "everything"] = Query(...
     return sync_view.choose(choice)
 
 
+@app.post("/api/app/look")
+def keep_look(name: str = Query(...)) -> dict:
+    """Light, dark or simple: the view that `/` answers with from now on."""
+    return look.keep_look(name)
+
+
 @app.get("/api/live")
 def live_status() -> dict:
     """Whether live is attached to a recording, and what it has read from it; now: it is being written."""
@@ -628,5 +634,5 @@ if WEB_DIST.is_dir():
         # changes them and the browser fetches the new ones — but only if it
         # re-reads this file, which names them. Cached, it keeps asking for the
         # bundle it already has and a rebuild silently does nothing.
-        return FileResponse(WEB_DIST / "index.html",
+        return FileResponse(WEB_DIST / look.page(),
                             headers={"Cache-Control": "no-store, must-revalidate"})

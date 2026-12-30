@@ -39,6 +39,7 @@ from racecraft.app import instance, shortcuts
 from racecraft.app.autosync import AutoSync
 from racecraft.app.server import ServerThread, bound_socket
 from racecraft.app.windows import FeatureWindows
+from racecraft.look import LOOKS, look
 
 log = logging.getLogger("racecraft.app")
 
@@ -46,33 +47,6 @@ TITLE = "Racecraft"
 ICON = (resources.bundle_dir() / "racecraft" / "app" / "racecraft.ico" if resources.frozen()
         else Path(__file__).with_name("racecraft.ico"))
 READY_TIMEOUT_S = 60
-
-# The ground and the ink of the page's two looks (web/src/ui/page.css), for what is on screen before the page is.
-LOOKS = {"light": ("#EFECE4", "#14201B"), "dark": ("#0E1110", "#EEF1EC")}
-
-
-def look_file() -> Path:
-    return config.DATA_DIR / "look.txt"
-
-
-def look() -> str:
-    """Light or dark, as the page said it last (`keep_look`). Light on the first day."""
-    try:
-        name = look_file().read_text(encoding="utf-8").strip()
-    except OSError:
-        return "light"
-    return name if name in LOOKS else "light"
-
-
-def keep_look(name: str) -> dict:
-    """The page has another look now: the next start has it from the first moment, instead of flashing in the other one."""
-    from fastapi import HTTPException
-
-    if name not in LOOKS:
-        raise HTTPException(status_code=400, detail="light or dark")
-    look_file().write_text(name, encoding="utf-8")
-    return {"ok": True}
-
 
 def plain_page(body: str) -> str:
     """A page for the time without the interface, on the same ground."""
@@ -260,7 +234,6 @@ def _open_window(webview, sock, parts: dict, log_file) -> None:
                 return {"ok": True}
 
             api.add_api_route("/api/app/focus", focus, methods=["POST"])
-            api.add_api_route("/api/app/look", keep_look, methods=["POST"])
             # Recorded before starting, so closing the window stops a partial start.
             server = ServerThread(api, sock)
             parts["server"] = server
@@ -280,7 +253,13 @@ def _open_window(webview, sock, parts: dict, log_file) -> None:
                 except ValueError as error:
                     raise HTTPException(status_code=400, detail=str(error)) from None
 
+            def close_windows() -> dict:
+                """The other view was chosen: its windows show other screens (D-048)."""
+                features.close_all()
+                return {"ok": True}
+
             api.add_api_route("/api/app/window", open_window, methods=["POST"])
+            api.add_api_route("/api/app/windows/close", close_windows, methods=["POST"])
             window.events.closed += features.close_all
             server.start()
             if not wait_until_ready(server.url):
