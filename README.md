@@ -9,6 +9,7 @@ is quicker through which corner, and who is most likely to win on Sunday. Every
 prediction it makes is scored against what then happened, and the scores are below.
 
 **[Download for Windows](https://github.com/Adityavalaki/racecraft/releases/latest)** ·
+**[Website: racecraftapp.vercel.app](https://racecraftapp.vercel.app/)** ·
 [How accurate is it?](#how-accurate-is-it) · [Install in three steps](#install) ·
 [Questions](#questions)
 
