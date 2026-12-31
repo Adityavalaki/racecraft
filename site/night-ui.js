@@ -1,26 +1,24 @@
 /* The words, the ticket and the board of the Racecraft site. The ticket and the flaps are ported from React Bits (TearTicket, SplitFlapText):
-   Copyright (c) 2026 David Haz, MIT + Commons Clause, https://github.com/DavidHDev/react-bits */
+   Copyright (c) 2026 David Haz, MIT + Commons Clause, https://reactbits.dev */
 {
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)],clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)),calm=matchMedia('(prefers-reduced-motion: reduce)').matches,mob=()=>innerWidth<820;
-const DL='https://github.com/Adityavalaki/racecraft/releases',ZIP=DL+'/latest/download/Racecraft-windows-x64.zip';const WIN=/Windows/.test(navigator.userAgent);let rs=5;const rnd=()=>(rs=(rs*16807)%2147483647)/2147483647;
+const HOME='https://racecraftapp.vercel.app/',ZIP='download'; // the site's own address for the file. It forwards straight to it, so nobody passes through a page full of code
+const FORM=''; // where the board sends a message. Empty: there is no mailbox yet, so nothing is sent and the page says so
+const WIN=/Windows/.test(navigator.userAgent);let rs=5;const rnd=()=>(rs=(rs*16807)%2147483647)/2147483647;
 const GL3D=!!document.createElement('canvas').getContext('webgl2');
 
-/* ---------- fourteen turns: name, what the model shows, what the screen does, picture */
-const TURNS=[['Replay','Interlagos as the cars really drive it: 4.2 km, 15 turns and 43 metres of climb. Grey is slow, red is fast.','Watch any session since 2023 at up to 30 times speed, with every car on the map.','replay'],
-['Timing','The field after 25 laps, stretched out by time. Each slab is one car’s gap to <b>Norris</b>.','Gaps, sectors, tyres and stops for all 22 cars, at any second you stop on.','timing'],
-['Race trace','71 laps as ribbons. <b>Verstappen</b> climbs from 21st to 2nd.','See where a race turned. Every ring is a stop, and a click takes the replay to that lap.','trace'],
-['Pedals','21 cars, one lap each, laid side by side. Every valley is a corner.','Lay one driver’s lap over another’s and see which corner cost the time.','pedals'],
-['Race review','One line per driver, from grid to flag. Red gained places, grey lost them. <b>Verstappen</b> crosses nearly all of them.','Who passed whom on track, and what every pit stop cost in places.','review'],
-['Strategy','The price of a stop on every lap. The ball rests on the cheapest, <b>lap 44</b>.','When each car should stop, and where it would come out. The model leans about five laps later than real teams do.','strategy'],
-['Tyres','After 20 laps, a medium costs <b>1.1 seconds</b> every lap.','Wear for every compound, each car on its own curve, and the sets it has left.','tyres'],
-['Prediction','1,000 races, simulated from what was known before the start. <b>Norris</b> won 516 of them.','Chances for every driver, from Friday, Saturday and their form, then scored against what happened.','prediction'],
-['Stewards','One wet race: 77 messages, and 22 of them deleted a lap time.','Every flag and ruling in plain words, at the moment it happened.','stewards'],
-['Standings','After São Paulo, Antonelli led 2026 by <b>114 points</b> with three races left.','Both championships after any round, with each driver’s chance of the title.','standings'],
-['Pit crews','437 stops up to São Paulo. Mercedes was usually <b>half a second</b> quicker than the typical one.','Every stop by every team, so you can tell quick from lucky.','crews'],
-['Teammates','<b>Verstappen 12</b>, Hadjar 4 in qualifying.','Same car, two drivers. Qualifying, race pace, results and points, side by side.','mates'],
-['Starts','<b>Hamilton</b> started 20th and was 9th after one lap.','Places won and lost on lap one, against what is usual from that slot.','starts'],
-['Qualifying','In Monaco, Norris left <b>0.26 seconds</b> out there. Ten drivers left nothing.','Add up a driver’s three best sectors and you get the lap they missed.','quali']];
-$('#lap').insertAdjacentHTML('beforeend',TURNS.map((t,i)=>`<div class="cap" data-i="${i}" data-n="${t[0]}"><div class="gate"><h2 class="sign">${t[0]}</h2><div class="frame"></div></div><div class="row two"><p class="a">${t[1]}</p><p class="b">${t[2]}</p></div><img class="shot" src="img/r-${t[3]}.webp" alt="The ${t[0].toLowerCase()} screen in Racecraft" width="1800" height="1138" loading="lazy"></div>`).join(''));
+/* ---------- ten turns: name, what the screen does, picture. The app has four more screens: race trace, stewards, standings and starts */
+const TURNS=[['Replay','Watch any session since 2023 at up to 30 times speed, with every car on the map.','replay'],
+['Timing','Gaps, sectors, tyres and stops for all 22 cars, at any second you stop on.','timing'],
+['Pedals','Lay one driver’s lap over another’s and see which corner cost the time.','pedals'],
+['Race review','Who passed whom on track, and what every pit stop cost in places.','review'],
+['Strategy','When each car should stop, and where it would come out. The model leans about five laps later than real teams do.','strategy'],
+['Tyres','Wear for every compound, each car on its own curve, and the sets it has left.','tyres'],
+['Prediction','Chances for every driver, from Friday, Saturday and their form, then scored against what happened.','prediction'],
+['Pit crews','Every stop by every team, so you can tell quick from lucky.','crews'],
+['Teammates','Same car, two drivers. Qualifying, race pace, results and points, side by side.','mates'],
+['Qualifying','Add up a driver’s three best sectors and you get the lap they missed.','quali']];
+$('#lap').insertAdjacentHTML('beforeend',TURNS.map((t,i)=>`<div class="cap" data-i="${i}" data-n="${t[0]}"><div class="gate"><h2 class="sign">${t[0]}</h2><div class="frame"></div></div><div class="row"><p>${t[1]}</p></div><img class="shot" src="img/r-${t[2]}.webp" alt="The ${t[0].toLowerCase()} screen in Racecraft" width="1800" height="1138" loading="lazy"></div>`).join(''));
 $$('.races').forEach(e=>e.innerHTML=Array.from({length:20},(_,i)=>`<i style="--n:${i}"${i<14?' class="y"':''}></i>`).join(''));
 if(!calm&&GL3D){const o=new IntersectionObserver(q=>q.forEach(e=>{if(e.isIntersecting){e.target.classList.remove('wait');o.unobserve(e.target)}}),{threshold:.35});$$('.vs').forEach(e=>{e.classList.add('wait');o.observe(e)})}
 
@@ -67,7 +65,7 @@ let TK=null;function ticket(){const vert=mob();if(TK&&TK.vert==vert){TK.fit();re
    const u=(now-s.sa[i])/170;if(!lv||u>=1){A.style.opacity=Z.style.opacity=0;return}busy=true;const L=(s.sl[i]||STR)*.5*(1-u)**2,ux=gp?gx/gp:1,uy=gp?gy/gp:0;A.setAttribute('d',`M${fx(ox)},${fx(oy)}l${fx(ux*L)},${fx(uy*L)}`);Z.setAttribute('d',`M${fx(tx)},${fx(ty)}l${fx(-ux*L)},${fx(-uy*L)}`);A.style.opacity=Z.style.opacity=(1-u)**2});return busy}
  function tick(now){const dt=clamp((now-s.lt)/1000,.001,.034),E=a=>1-Math.exp(-dt/a);s.lt=now;
   if(s.ph=='held'){const al=bs.filter((b,i)=>!s.sn[i]).length/bs.length,a=Math.atan2(s.pt.y-s.hy,s.pt.x-s.hx)-s.a0,wt=clamp(Math.atan2(Math.sin(a),Math.cos(a))*s.sg*.92*(1-.4*al),0,lim+.1);s.th+=(wt-s.th)*E(.035);const al2=clamp((vert?s.pt.y-s.st.y:s.pt.x-s.st.x)*.07,-2,9),sd=clamp((vert?s.pt.x-s.st.x:s.pt.y-s.st.y)*.05,-3,3);s.sx+=((vert?sd:al2)-s.sx)*E(.05);s.sy+=((vert?al2:sd)-s.sy)*E(.05);
-   const sl=Math.hypot(s.sx,s.sy),pull=vert?s.pt.y-s.st.y:s.pt.x-s.st.x;let lf=0;bs.forEach((b,i)=>{if(s.sn[i])return;const d=Math.abs(b.mid-s.hv);if(2*d*Math.sin(s.th/2)+sl>STR||s.th>=lim||pull>90+i*9){s.sn[i]=1;s.sa[i]=now;s.bv-=46}else lf++});if(!lf){s.ph='free';s.bv-=150}}
+   const sl=Math.hypot(s.sx,s.sy),pull=vert?s.pt.y-s.st.y:s.pt.x-s.st.x;let lf=0;bs.forEach((b,i)=>{if(s.sn[i])return;const d=Math.abs(b.mid-s.hv);if(2*d*Math.sin(s.th/2)+sl>STR||s.th>=lim||pull>90+i*9){s.sn[i]=1;s.sa[i]=now;s.bv-=46}else lf++});if(!lf){s.ph='free';s.bv-=150;got()}}
   else if(s.ph=='free'){const co=Math.cos(s.th*s.sg),si=Math.sin(s.th*s.sg),gx=s.gx-s.hx,gy=s.gy-s.hy;s.sx+=(s.pt.x-s.hx-(gx*co-gy*si)-s.sx)*E(.045);s.sy+=(s.pt.y-s.hy-(gx*si+gy*co)-s.sy)*E(.045);s.th+=(lim*.55+clamp(s.pvx*.0009*s.sg,-.3,.3)-s.th)*E(.12)}
   else if(s.ph=='drop'){s.ag+=dt;s.vy+=2400*dt;s.sx+=s.vx*dt;s.sy+=s.vy*dt;s.th+=s.sp*dt;if(s.ag>.2)s.fd=clamp(1-(s.ag-.2)/.42);if(!s.fd){s.ph='idle';sE.style.visibility='hidden'}}
   else if(s.ph=='back'){s.tv+=(-300*s.th-24*s.tv)*dt;s.th+=s.tv*dt;s.sx-=s.sx*E(.07);s.sy-=s.sy*E(.07);if(Math.abs(s.th)<.0008&&Math.hypot(s.sx,s.sy)<.05){s.th=s.tv=s.sx=s.sy=0;s.sn=[];s.ph='idle'}}
@@ -75,21 +73,32 @@ let TK=null;function ticket(){const vert=mob();if(TK&&TK.vert==vert){TK.fit();re
  const go=()=>{if(!s.raf){s.lt=performance.now();s.raf=requestAnimationFrame(tick)}},loc=e=>{const r=stg.getBoundingClientRect();return{x:(e.clientX-r.left)/k,y:(e.clientY-r.top)/k}};
  const hinge=p=>{const far=(vert?p.x:p.y)<cr/2,v=far?cr-NT:NT,q=at2(x0,v);s.sg=(far?1:-1)*(vert?-1:1);s.hx=q.x;s.hy=q.y;s.hv=v;sE.style.transformOrigin=`${q.x}px ${q.y}px`};
  function drop(vx,vy){s.vx=vx;s.vy=vy;s.sp=clamp(vx*.004,-6,6)+1.2*s.sg;s.ag=0;s.ph='drop';done();go()}
- function done(){if(used)return;used=true;sE.tabIndex=-1;window.LAP?.gust(2.6);shift();
-  if(WIN){const a=document.createElement('a');a.href=ZIP;document.body.append(a);a.click();a.remove()}
-  const dn=$('#dn');dn.innerHTML=(!WIN?`<p><strong>You are in.</strong> Racecraft runs on a Windows PC, so send yourself the link and open it there.</p><button class="btn" id="sl">Send the link</button>`:`<p><strong>You are in. The download has started.</strong> If nothing happened, <a href="${ZIP}">use this link</a>.</p>`)+`<button class="btn q">Tear it again</button>`;dn.classList.add('on');if(!WIN)$('#sl').onclick=async e=>{const b=e.target;try{if(navigator.share)await navigator.share({title:'Racecraft for Windows',url:DL});else{await navigator.clipboard.writeText(DL);b.textContent='Link copied'}}catch(x){if(x.name!='AbortError')b.outerHTML=`<a href="${DL}">${DL.slice(8)}</a>`}};setTimeout(()=>dn.scrollIntoView({block:'nearest',behavior:calm?'auto':'smooth'}),calm?0:700);$('button:last-child',dn).onclick=()=>{used=false;sE.tabIndex=0;cancelAnimationFrame(s.raf);rst();shift();dn.classList.remove('on');sE.focus({preventScroll:true})}}
+ function done(){got();shift();setTimeout(()=>$('#dn').scrollIntoView({block:'nearest',behavior:calm?'auto':'smooth'}),calm?0:700)}
+ // the download starts the moment the last bridge of paper breaks, while the stub is still in the hand: waiting for the drop would be waiting for nothing
+ function got(){if(used)return;used=true;sE.tabIndex=-1;window.LAP?.gust(2.6);
+  if(WIN)bring(ZIP);
+  const dn=$('#dn');dn.innerHTML=(!WIN?`<p><strong>You are in.</strong> Racecraft runs on a Windows PC, so send yourself the link and open it there.</p><button class="btn" id="sl">Send the link</button>`:`<p><strong>You are in. The download has started.</strong> If nothing happened, <a href="${ZIP}">use this link</a>.</p>`)+`<button class="btn q">Tear it again</button>`;dn.classList.add('on');if(!WIN)$('#sl').onclick=async e=>{const b=e.target;try{if(navigator.share)await navigator.share({title:'Racecraft for Windows',url:HOME});else{await navigator.clipboard.writeText(HOME);b.textContent='Link copied'}}catch(x){if(x.name!='AbortError')b.outerHTML=`<a href="${HOME}">${HOME.slice(8,-1)}</a>`}};$('button:last-child',dn).onclick=()=>{used=false;sE.tabIndex=0;cancelAnimationFrame(s.raf);rst();shift();dn.classList.remove('on');sE.focus({preventScroll:true})}}
  const press=()=>{if(used)return;if(calm){sE.style.visibility='hidden';done();return}hinge(vert?{x:W,y:H}:{x:W,y:0});bs.forEach((b,i)=>{s.sn[i]=1;s.sa[i]=performance.now()});s.bv=-420;drop(vert?60:340,vert?60:-420)};
  sE.onpointerdown=e=>{if(used||e.button||s.ph=='drop')return;sE.setPointerCapture(e.pointerId);const p=loc(e);if(s.ph=='back')rst();s.id=e.pointerId;s.st=s.pt=p;s.tm=performance.now();s.mv=0;hinge(p);s.gx=p.x;s.gy=p.y;s.a0=Math.atan2(p.y-s.hy,p.x-s.hx);s.ph='held';pl.style.transform='';go()};
- sE.onpointermove=e=>{if(s.id!=e.pointerId)return;const p=loc(e),n=performance.now(),dt=Math.max(.004,(n-s.tm)/1000);s.pvx+=((p.x-s.pt.x)/dt-s.pvx)*.35;s.pvy+=((p.y-s.pt.y)/dt-s.pvy)*.35;s.tm=n;s.pt=p;s.mv=Math.max(s.mv,Math.hypot(p.x-s.st.x,p.y-s.st.y))};
- sE.onpointerup=sE.onpointercancel=e=>{if(s.id!=e.pointerId)return;s.id=null;if(s.ph=='free'&&e.type=='pointerup')drop(clamp(s.pvx,-1600,1600),clamp(s.pvy,-1600,1200));else{s.ph='back';go();s.tap=e.type=='pointerup'&&s.mv<6}};
+ if(WIN)sE.onpointerenter=sE.onfocus=()=>{if(!met)bring(met='https://release-assets.githubusercontent.com/')};
+ // a button that came up somewhere else, say over the browser's own save window, counts as letting go
+ sE.onpointermove=e=>{if(s.id!=e.pointerId)return;if(!e.buttons){sE.onpointerup(e);return}const p=loc(e),n=performance.now(),dt=Math.max(.004,(n-s.tm)/1000);s.pvx+=((p.x-s.pt.x)/dt-s.pvx)*.35;s.pvy+=((p.y-s.pt.y)/dt-s.pvy)*.35;s.tm=n;s.pt=p;s.mv=Math.max(s.mv,Math.hypot(p.x-s.st.x,p.y-s.st.y))};
+ sE.onpointerup=sE.onpointercancel=e=>{if(s.id!=e.pointerId)return;s.id=null;if(s.ph=='free')drop(clamp(s.pvx,-1600,1600),clamp(s.pvy,-1600,1200));else{s.ph='back';go();s.tap=e.type=='pointerup'&&s.mv<6}};
  sE.onclick=e=>{if(e.detail===0||s.tap){s.tap=false;press()}};
  if(!calm&&!vert)el.onpointermove=e=>{if(s.id!==null)return;const r=el.getBoundingClientRect();pl.style.transform=`perspective(1300px) rotateY(${(((e.clientX-r.left)/r.width-.5)*8).toFixed(2)}deg) rotateX(${((.5-(e.clientY-r.top)/r.height)*7).toFixed(2)}deg)`};el.onpointerleave=()=>pl.style.transform='';pl.style.transition='transform .25s ease-out';
  rst();TK={vert,fit:ft};ft();$('#dn').classList.remove('on')}
 
 ticket();addEventListener('resize',()=>{clearTimeout(ticket.t);ticket.t=setTimeout(ticket,160)});
+/* the file comes through a hidden frame, so the visitor stays on this page whatever the answer is.
+   WHY the file server's bare address above: on a far line, opening the connection takes twice as long as the answer. Browsers share a connection only among frames of one kind,
+   so a first frame opens it when the hand reaches for the stub, and after the tear the file answers at once. That address itself has nothing to show.
+   WHY a frame for each: asked for in the first frame while that was just getting its answer, the file was lost (1 of 41 new visitors) */
+let met='';function bring(to){const f=document.createElement('iframe');f.hidden=true;f.src=to;document.body.append(f)}
+// ask where the file lies while the visitor is still on the way to the ticket: the answer then waits in the server nearest to them
+if(WIN)new IntersectionObserver(q=>{if(q[q.length-1].isIntersecting)fetch(ZIP,{redirect:'manual'}).catch(()=>{})},{rootMargin:'150% 0px'}).observe($('#ticket'));
 
 /* ---------- the board. One canvas, so two hundred flaps can turn at once and the page has nothing to lay out: as elements they took up to 40 ms of a frame */
-const COLS=mob()?16:22,ROWS=9,CELLS=COLS*ROWS,AZ='ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',bEl=$('#b'),face=document.createElement('canvas'),bx=face.getContext('2d'),type=document.createElement('canvas'),tx=type.getContext('2d');document.documentElement.style.setProperty('--cols',COLS);bEl.append(face);
+if($('#b')){const COLS=mob()?16:22,ROWS=9,CELLS=COLS*ROWS,AZ='ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',bEl=$('#b'),face=document.createElement('canvas'),bx=face.getContext('2d'),type=document.createElement('canvas'),tx=type.getContext('2d');document.documentElement.style.setProperty('--cols',COLS);bEl.append(face);
 const now_=Array(CELLS).fill(' '),want=[...now_],turn=new Map(),cast=new Map(),ink={};let cw=1,ch=2,quiet=true,raf=0;
 // a letter is printed on its tile once, after that the tile is only copied: the first two rows in the signal colour, the board's own question in a quiet one
 const tile=(q,i)=>{const s=i<COLS*2?'y':quiet?'q':'n',id=s+q;let n=cast.get(id);if(n===undefined){if(cast.size==240)cast.clear();n=cast.size;cast.set(id,n);const x=n%20*cw,y=Math.floor(n/20)*ch;tx.save();tx.beginPath();tx.roundRect?tx.roundRect(x,y,cw,ch,cw*.1):tx.rect(x,y,cw,ch);tx.clip();
@@ -110,11 +119,15 @@ const val=()=>({n:$('#nm').value.trim(),t:$('#tp :checked')?.value||'',m:$('#ms'
 $('#tp').innerHTML=['Question','Idea','Something broke','Just saying hi'].map((t,i)=>`<label><input type="radio" id="tp${i}" name="tp" value="${t}"><span>${t}</span></label>`).join('');
 function sync(slow){const{n,t,m}=val();hush(!m);show([n?'FROM '+n:'TO THE PIT WALL',t||'ABOUT',...(m?wrap(m).slice(-(ROWS-2)):['',...wrap('WHAT WOULD YOU ASK IF YOU COULD STAND ON THE PIT WALL')])],slow);if(!busy)lamps(m?Math.min(5,(t?2:1)+Math.ceil(Math.min(60,m.length)/20)):t?1:0)}
 let begun=false;const start=()=>{if(begun)return;begun=true;window.LAP?.board(null);if(calm){sync();return}busy=true;let n=0;const go=()=>{n++;if(n<=5){lamps(n);setTimeout(go,300)}else{busy=false;sync(1)}};setTimeout(go,150)};
-$('#fm').oninput=()=>{$('#mw').classList.remove('bad');$('#ms').removeAttribute('aria-invalid');sync()};
-$('#fm').onsubmit=e=>{e.preventDefault();const{n,t,m}=val();if(!m){$('#mw').classList.add('bad');$('#er').textContent='Write a message first, then press the button again.';$('#ms').setAttribute('aria-invalid','true');$('#ms').focus();return}
- lamps(5);setTimeout(()=>{lamps(0);hush(false);show(['LIGHTS OUT',n?'THANKS '+n:'THANK YOU','',...wrap('YOUR MESSAGE IS READY'),'',...wrap('POST IT ON GITHUB TO SEND IT')],1)},calm?0:600);
- const body=m+(n?`\n\nFrom: ${n}`:'');$('#gh').href=`https://github.com/Adityavalaki/racecraft/issues/new?title=${encodeURIComponent((t||'Message')+': '+m.replace(/\s+/g,' ').slice(0,60))}&body=${encodeURIComponent(body)}`;$('#cp').textContent='Copy the text';$('#cp').onclick=async()=>{try{await navigator.clipboard.writeText(body);$('#cp').textContent='Copied'}catch{$('#cp').textContent='Could not copy'}};$('#bd').classList.add('sent');$('#oh').focus({preventScroll:true})};
-$('#ed').onclick=()=>{$('#bd').classList.remove('sent');sync(1);$('#ms').focus()};
+$('#fm').oninput=()=>{$('#er').textContent='';for(const e of $$('#fm [aria-invalid]'))e.removeAttribute('aria-invalid');sync()};
+const oops=(s,e)=>{$('#er').textContent=s;if(e){e.setAttribute('aria-invalid','true');e.focus()}};
+$('#fm').onsubmit=async e=>{e.preventDefault();const{n,t,m}=val(),em=$('#em'),k=$('#fm .btn');if(k.disabled)return;if(!m)return oops('Write a message first, then press the button again.',$('#ms'));if(!em.validity.valid)return oops('That e-mail address does not look right. Correct it, or leave it empty.',em);
+ k.disabled=true;lamps(5);let ok=!FORM;if(FORM)try{ok=(await fetch(FORM,{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({name:n||undefined,email:em.value.trim()||undefined,about:t||undefined,message:m,_gotcha:$('#hp').value}),signal:AbortSignal.timeout(15e3)})).ok}catch{}k.disabled=false;
+ // the words stay in the form until the service has said yes
+ if(!ok){lamps(0);return oops('It did not go through. Your words are still here, so please try again in a minute.')}
+ setTimeout(()=>{lamps(0);hush(false);show(['LIGHTS OUT',n?'THANKS '+n:'THANK YOU','',...wrap(FORM?'YOUR MESSAGE IS ON ITS WAY TO THE PIT WALL':'THIS IS THE PROTOTYPE SO NOTHING WAS SENT')],1)},calm?0:600);
+ if(!FORM){$('#oh').textContent='Nothing was sent';$('#ok p').textContent='This is the prototype. On the website this button sends your message straight to the maker of Racecraft.'}$('#bd').classList.add('sent');$('#oh').focus({preventScroll:true})};
+$('#ed').onclick=()=>{$('#ms').value='';$('#bd').classList.remove('sent');sync(1);$('#ms').focus()};
 
-addEventListener('load',()=>{if(window.LAP)LAP.board(start);else start()});
+addEventListener('load',()=>{if(window.LAP)LAP.board(start);else start()})}
 }

@@ -1,4 +1,4 @@
-/* Every 3D model on the site, built from code and real race numbers. No model files.
+/* The 3D shapes of the site, built from code. No model files.
    A model is a triangle soup. It is drawn once as a clay body that hides what is behind it, and sampled into evenly spaced dots.
    Units are about a metre. The car points along +x, y is up, z is to its right.
    Dot value: -1 ink, 0..1 the speed ramp (blue is slow or low, red is fast or high), 2 signal colour, 3 paper with ink dots, 6 ink with paper dots, 7 solid paper, 8 solid ink. */
@@ -21,19 +21,7 @@ class Model{constructor(){this.v=[]}
  // a profile of [radius, along] turned round an axis; axis 'y' stands up, 'z' lies like a wheel
  lathe(P,axis,c,nv=40,nu=0,o={}){return this.patch((u,v)=>{const[r,h]=nu?smooth(P,u):P[Math.round(u*(P.length-1))],a=v*TAU;return axis=='y'?[c[0]+r*Math.cos(a),c[1]+h,c[2]-r*Math.sin(a)]:[c[0]+r*Math.cos(a),c[1]+r*Math.sin(a),c[2]+h]},nu||P.length-1,nv,o)}
  box(x,y,z,w,h,d,o={}){const F=[[0,1,2],[0,1,-2],[1,2,0],[1,2,-1.5],[2,0,1],[2,0,-1]],s=[w/2,h/2,d/2],c=[x,y,z];for(const[a,b,k]of[[0,1,2],[1,2,0],[2,0,1]])for(const g of[1,-1])this.patch((u,v)=>{const p=[...c];p[a]+=(u*2-1)*s[a]*g;p[b]+=(v*2-1)*s[b];p[k]+=g*s[k];return p},o.n||1,o.n||1,o);return this}
- // move, turn and size what was added since index i
- since(i,f){for(let k=i;k<this.v.length;k+=8){const p=f([this.v[k],this.v[k+1],this.v[k+2]],0),n=f([this.v[k+3],this.v[k+4],this.v[k+5]],1),l=Math.hypot(...n)||1;for(let j=0;j<3;j++){this.v[k+j]=p[j];this.v[k+3+j]=n[j]/l}}return this}
- get at(){return this.v.length}}
-
-/* evenly spaced dots: throw darts on the surface and keep one only if no other sits closer than r */
-function sample(m,N){const v=m.v,nt=v.length/24,cum=new Float32Array(nt);let A=0;for(let t=0;t<nt;t++){const k=t*24,a=[v[k+8]-v[k],v[k+9]-v[k+1],v[k+10]-v[k+2]],b=[v[k+16]-v[k],v[k+17]-v[k+1],v[k+18]-v[k+2]];A+=Math.hypot(a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0])/2;cum[t]=A}
- let r=.82*Math.sqrt(A/N);const H=1<<17,head=new Int32Array(H).fill(-1),next=new Int32Array(N),out=new Float32Array(N*8);let n=0;const cell=(x,y,z)=>(Math.imul(x,73856093)^Math.imul(y,19349663)^Math.imul(z,83492791))&(H-1);
- for(let tries=0;n<N&&tries<N*9;tries++){const q=rnd()*A;let lo=0,hi=nt-1;while(lo<hi){const c=(lo+hi)>>1;cum[c]<q?lo=c+1:hi=c}let a=rnd(),b=rnd();if(a+b>1){a=1-a;b=1-b}const k=lo*24,c=1-a-b,g=j=>v[k+j]*c+v[k+8+j]*a+v[k+16+j]*b,x=g(0),y=g(1),z=g(2),nx=g(3),ny=g(4),nz=g(5),X=Math.floor(x/r),Y=Math.floor(y/r),Z=Math.floor(z/r);let ok=true;
-  if(tries<N*7)for(let i=-1;ok&&i<2;i++)for(let j=-1;ok&&j<2;j++)for(let l=-1;ok&&l<2;l++)for(let e=head[cell(X+i,Y+j,Z+l)];e>=0;e=next[e]){const o=e*8;if((out[o]-x)**2+(out[o+1]-y)**2+(out[o+2]-z)**2<r*r&&out[o+3]*nx+out[o+4]*ny+out[o+5]*nz>.2){ok=false;break}}
-  if(!ok)continue;const o=n*8;out[o]=x;out[o+1]=y;out[o+2]=z;out[o+3]=nx;out[o+4]=ny;out[o+5]=nz;out[o+6]=v[k+6]===v[k+14]&&v[k+6]===v[k+22]?v[k+6]:g(6);out[o+7]=v[k+7];const h=cell(X,Y,Z);next[n]=head[h];head[h]=n++}
- for(;n<N;n++)out.copyWithin(n*8,(rnd()*n|0)*8,0),out.set(out.subarray((n*7%Math.max(1,n))*8,(n*7%Math.max(1,n))*8+8),n*8);
- // neighbours along x keep neighbouring numbers, so a change of shape moves as one wind and not as noise
- const id=Array.from({length:N},(_,i)=>i).sort((a,b)=>(out[a*8]+out[a*8+1]*.18)-(out[b*8]+out[b*8+1]*.18)),s=new Float32Array(N*8);id.forEach((k,i)=>s.set(out.subarray(k*8,k*8+8),i*8));s.r=r;return s}
+}
 
 /* which triangles can ever be seen? Look at the model from the sides it is shown from, depth only and small, and ask for the middle and the corners of each. A dot inside a body is a dot wasted: they are half of the timing tower */
 function seen(v,yaw,pitch,turns,low){const nt=v.length/24,on=new Uint8Array(nt),w=420,h=280,k=h/.6114,Z=new Float32Array(w*h),P=new Float32Array(nt*9),cb=Math.cos(pitch),sb=Math.sin(pitch);
@@ -87,47 +75,11 @@ function car(m,o={}){const pv=o.paint||press,v={val:pv};
 function helmet(m,c,k,o={}){const vz=(p,a)=>{const x=(p[0]-c[0])/k,y=(p[1]-c[1])/k;return x>.075&&y>-.02&&y<.105?3:o.val??2};
  m.patch((u,v)=>{const t=u*Math.PI,a=v*TAU,y=Math.cos(t),r=Math.sin(t)**.86,x=Math.cos(a);return[c[0]+k*(.185*r*x*(x>0?1.08:1)+(y<-.3?.02*x:0)),c[1]+k*(.205*y*(y<0?.92:1)),c[2]+k*(.155*r*Math.sin(a))]},30,44,{val:vz,flip:true,part:o.part,skip:p=>(p[1]-c[1])/k<-.172})}
 
-/* ---------- the shapes of the lap */
-const X=SITE.x,Y=SITE.y,Z=SITE.z,NP=X.length,cxm=(Math.min(...X)+Math.max(...X))/2,cym=(Math.min(...Y)+Math.max(...Y))/2,K=1/2050,zMax=Math.max(...Z);
-const T=i=>{const n=NP-1,k=((i%n)+n)%n,a=Math.floor(k),f=k-a,b=(a+1)%n;return[(mix(X[a],X[b],f)-cxm)*K,mix(Z[a],Z[b],f)*K*2.1,-(mix(Y[a],Y[b],f)-cym)*K]},V=i=>{const n=NP-1,k=((i%n)+n)%n,a=Math.floor(k);return mix(SITE.v[a],SITE.v[(a+1)%n],k-a)};
-const lane=(m,P,w,o)=>m.patch((u,v)=>{const p=smooth(P,u),a=smooth(P,Math.max(0,u-.004)),b=smooth(P,Math.min(1,u+.004)),x=b[0]-a[0],z=b[2]-a[2],l=Math.hypot(x,z)||1,k=(v-.5)*w;return[p[0]-z/l*k,p[1],p[2]+x/l*k]},o.nu,2,{...o,both:1});
-const BUILD={
- car:m=>car(m),
- circuit:m=>{const n=360,side=i=>{const a=T(i/n*(NP-1)-.6),b=T(i/n*(NP-1)+.6),d=[b[0]-a[0],b[2]-a[2]],l=Math.hypot(...d)||1;return[-d[1]/l,d[0]/l]},sp=(p,q,u)=>clamp((V(u*(NP-1))-75)/250),w=.075;
-  m.patch((u,v)=>{const p=T(u*(NP-1)),s=side(u*n),k=(v-.5)*2*w;return[p[0]+s[0]*k,p[1]+.02,p[2]+s[1]*k]},n,3,{val:(p,q,u)=>sp(p,q,u),flip:true});
-  for(const g of[1,-1])m.patch((u,v)=>{const p=T(u*(NP-1)),s=side(u*n);return[p[0]+s[0]*w*g,mix(-.16,p[1]+.02,v),p[2]+s[1]*w*g]},n,12,{val:(p,q,u,v)=>v>.99?sp(p,q,u):-1,part:(u,v)=>v,flip:g<0})},
- tower:m=>{SITE.gap.forEach((q,i)=>{const l=.12+q[1]/90*3.4,y=1.55-i*.148;m.box(-1.75+l/2,y,-i*.045,l,.112,.42,{val:i==0?2:clamp(1-q[1]/70),part:i,n:3})})},
- ribbons:m=>{const L=71;SITE.pos.forEach(([c,g,f,p],n)=>{if(p.length<60)return;const V=c=='VER',y=V?.30:n*.007,P=[[-2.05,y,(g-11.5)*.14]];p.forEach((q,i)=>{if(i%2==0||i==p.length-1)P.push([-1.95+i/(L-1)*4,y,((q||22)-11.5)*.14])});lane(m,P,V?.2:.08,{nu:220,val:V?2:6,part:V?1:0})})},
- ridges:m=>{const S=SITE.spd,n=S.length;m.patch((u,v)=>{const k=v*(n-1),a=Math.floor(k),b=Math.min(n-1,a+1),q=u*109,i=Math.floor(q),j=Math.min(109,i+1),g=r=>mix(S[r][1][i],S[r][1][j],q-i);const s=mix(g(a),g(b),k-a);return[-2.05+u*4.1,-.75+(s-60)/270*1.35,-1.05+v*2.2]},218,60,{val:p=>clamp((p[1]+.7)/1.25),flip:true})},
- loom:m=>{for(const[c,g,f]of SITE.pos){const a=1.5-(g-1)*.143,b=1.5-(f-1)*.143,w=c=='VER';m.tube([[-1.95,a,0],[-1.5,a,0],[-.55,mix(a,b,.2),(f-g)*.022],[.55,mix(a,b,.8),(f-g)*.022],[1.5,b,0],[1.95,b,0]],w?.075:.033,60,10,{val:w?2:g>f?.8:g<f?.12:-1})}},
- valley:m=>{const C=SITE.cost,nl=38,at=(r,l)=>{const a=C[r][2],k=clamp(l+2,0,a.length-1),i=Math.floor(k);return Math.min(20,mix(a[i],a[Math.min(a.length-1,i+1)],k-i))};m.patch((u,v)=>{const r=v*(C.length-1),a=Math.floor(r),b=Math.min(C.length-1,a+1),h=mix(at(a,u*nl),at(b,u*nl),r-a);return[-2.05+u*4.1,-.95+h/20*1.75,-1.1+v*2.2]},90,34,{val:p=>clamp((p[1]+.95)/1.5),flip:true});
-  const bx=-2.05+(44-25)/nl*4.1;m.patch((u,v)=>{const t=u*Math.PI,a=v*TAU;return[bx+.17*Math.sin(t)*Math.cos(a),-.78+.17*Math.cos(t),.45+.17*Math.sin(t)*Math.sin(a)]},16,24,{val:2,flip:true,part:1})},
- tyre:m=>{const r=1.32,w=.55;m.lathe([[.80,-w*.9],[.86,-w*1.0],[1.0,-w*1.05],[1.15,-w*1.02],[1.26,-w*.9],[r,-w*.68],[r,0],[r,w*.68],[1.26,w*.9],[1.15,w*1.02],[1.0,w*1.05],[.86,w*1.0],[.80,w*.9]],'z',[0,0,0],90,40,{flip:true,val:-1});
-  for(const s of[1,-1]){m.patch((u,v)=>{const a=v*TAU,q=mix(1.03,1.13,u);return[q*Math.cos(a),q*Math.sin(a),s*(w*1.045+.012)]},2,110,{val:p=>{const a=(Math.atan2(p[1],p[0])/TAU+1)%.5;return a>.05&&a<.45?2:-1},flip:s<0});
-   m.patch((u,v)=>{const a=v*TAU,q=mix(.12,.80,u);return[q*Math.cos(a),q*Math.sin(a),s*(w*.9-.2*Math.sin(u*2.9)*(1-.42*Math.max(0,Math.cos(a*10))))]},10,120,{val:-1,flip:s<0});m.lathe([[.0,w*.72*s],[.09,w*.72*s],[.12,w*.66*s],[.12,w*.5*s]],'z',[0,0,0],20,0,{val:2,flip:s<0})}
-  m.lathe([[.78,-w*.9],[.74,0],[.78,w*.9]],'z',[0,0,0],70,8,{val:-1})},
- balls:m=>{const W=[516,380,38,27,15,24],x0=-1.85;let id=0;W.forEach((n,k)=>{const cx=x0+k*.76,sd=5;for(let i=0;i<n;i++){const L=Math.floor(i/(sd*sd)),a=i%sd,b=Math.floor(i/sd)%sd,r=.052,x=cx+(a-2)*.112,y=-1.35+L*.112,z=(b-2)*.112;if(a>0&&a<4&&b>0&&b<4&&L<Math.floor((n-1)/25))continue;m.patch((u,v)=>{const t=u*Math.PI,g=v*TAU;return[x+r*Math.sin(t)*Math.cos(g),y+r*Math.cos(t),z+r*Math.sin(t)*Math.sin(g)]},4,6,{val:k==0?2:k==1?.12:-1,flip:true,part:1+L%30})}});m.box(0,-1.46,0,4.5,.08,.9,{n:4})},
- flag:m=>{m.tube([[-1.7,-1.75,0],[-1.7,0,0],[-1.7,1.55,0]],.045,20,12,{val:-1});m.patch((u,v)=>[-1.64+u*3.2,1.42-v*2.0,0],128,80,{val:p=>(p[0]+1.64)/3.2+(1.42-p[1])/2<1.001?8:7,part:1,both:1})},
- trophy:m=>{m.lathe([[.0,-1.62],[.62,-1.62],[.62,-1.5],[.5,-1.44],[.5,-1.12],[.42,-1.06],[.2,-1.0],[.13,-.8],[.1,-.55],[.13,-.36],[.24,-.28],[.3,-.2],[.5,.05],[.68,.45],[.76,.95],[.80,1.4],[.86,1.5],[.82,1.52],[.74,1.42],[.62,.6],[.0,.1]],'y',[0,0,0],96,110,{flip:true,val:(p,n)=>p[1]<-1.05?-1:clamp(.5+.36*n[0]+.3*n[1])});for(const s of[1,-1])m.tube([[s*.74,1.2,0],[s*1.12,1.28,0],[s*1.3,.95,0],[s*1.12,.5,0],[s*.6,.22,0]],.05,30,10,{val:2})},
- pit:m=>car(m,{tyre:2,paint:p=>p[0]>2.2||p[0]<-2.1||(Math.abs(p[2])<.09&&p[1]>.36)?2:p[1]<.12?-1:6}),
- helmets:m=>{const S=(t,a,k=1)=>{const y=Math.cos(t),r=Math.sin(t)**.84,c=Math.cos(a),f=Math.max(0,c),low=clamp((.05-y)/.7);return[k*r*c*(1.02+.10*f)+low*f*.17,k*(y*(y<0?.98:1.05))-low*f*.10,k*r*Math.sin(a)*.86]};
-  for(const s of[-1,1]){const i=m.at,A=s<0?2:.06,B=s<0?8:7,neck=p=>p[1]<-.80||p[1]>-.15&&p[1]<.33&&p[0]>0&&Math.abs(Math.atan2(p[2]/.86,p[0]))<1.1;
-   m.patch((u,v)=>S(u*Math.PI,v*TAU),54,88,{val:p=>p[1]>.42&&Math.abs(p[2])<.17?B:p[1]<-.42&&p[1]>-.56?B:A,flip:true,skip:neck});
-   m.patch((u,v)=>S(mix(1.18,1.80,u),mix(-1.22,1.22,v),1.018),12,44,{val:8,flip:true}); // visor
-   for(const t of[1.16,1.82])m.tube([-1.24,-.8,-.4,0,.4,.8,1.24].map(a=>S(t,a,1.02)),.022,40,7,{val:B});
-   for(const z of[-.24,0,.24])m.box(1.16-.12*z*z,-.60,z,.07,.07,.17,{val:-1,n:2}); // chin vents
-   m.tube([[.42,1.02,-.13],[.52,1.05,0],[.42,1.02,.13]],.045,10,8,{val:-1});m.patch((u,v)=>[mix(-.62,-1.02,u),mix(.90,.80,u)+.02,(v-.5)*mix(.8,.62,u)],6,12,{val:B,both:1}); // top vent, small rear wing
-   for(const z of[1,-1])m.tube([[-.18,-.36,z*.80],[-.18,-.36,z*.96]],.07,4,12,{val:B});
-   m.patch((u,v)=>{const a=v*TAU,k=mix(.62,.60,u);return[k*Math.cos(a)*1.02+.06,-.80-.07*u,k*Math.sin(a)*.86]},2,44,{val:-1,flip:true});
-   const w=s<0?.95:Math.PI-.95,c=Math.cos(w),d=Math.sin(w);m.since(i,(p,n)=>{const q=n?p:p.map(x=>x*1.02);return[q[0]*c-q[2]*d+(n?0:s*1.24),q[1],q[0]*d+q[2]*c]})}},
- lights:m=>{m.box(0,1.28,0,4.4,.16,.3,{n:4});for(let k=0;k<5;k++){const x=-1.7+k*.85;m.box(x,.55,0,.62,1.28,.26,{n:5});for(const y of[.86,.24]){m.lathe([[.0,.0],[.12,.02],[.2,.07],[.215,.12]],'z',[x,y,.19],30,8,{val:2,part:1+k});m.lathe([[.215,.12],[.25,.16],[.25,-.06]],'z',[x,y,.19],30,0,{val:-1})}}for(const s of[1,-1])m.tube([[s*2.12,1.3,0],[s*2.12,-1.6,0]],.07,20,10,{val:-1});for(let i=0;i<5;i++){const x=-1.4+i*.72,z=.9-i*.12,y=-1.6;m.patch((u,v)=>[x+(u-.5)*.46,y,z+(v-.5)*.9],3,3,{val:-1,both:1})}},
- watch:m=>{m.lathe([[.0,-.2],[1.1,-.2],[1.24,-.1],[1.26,.06],[1.2,.17],[1.1,.19],[1.08,.13],[.0,.13]],'z',[0,-.15,0],96,60,{val:(p,n)=>n[2]>.9&&p[2]<.15&&Math.hypot(p[0],p[1]+.15)<1.08?7:-1,flip:true});for(let k=0;k<60;k++){const a=k/60*TAU,l=k%5?.06:.14;m.box(0,0,0,.024+(k%5?0:.022),l,.02,{val:8});const i=m.v.length-6*2*3*8;m.since(i,(p,n)=>{const y=p[1]+(n?0:.95-l/2),c=Math.cos(a),s=Math.sin(a);return[p[0]*c+y*s,-p[0]*s+y*c+(n?0:-.15),p[2]+(n?0:.15)]})}
-  m.tube([[0,-.15,.2],[0,.72,.2]],.034,14,8,{val:8,part:1});m.tube([[0,-.15,.2],[0,-.42,.2]],.05,8,8,{val:8,part:1});m.lathe([[.0,.25],[.1,.25],[.1,.14]],'z',[0,-.15,0],24,0,{val:8});m.tube([[0,1.08,0],[0,1.36,0]],.13,8,16,{val:-1});m.tube([[.62,.94,0],[.8,1.16,0]],.09,6,12,{val:-1});m.patch((u,v)=>{const a=v*TAU;return[.33*Math.cos(a)*(1+.13*Math.cos(u*TAU)),1.6+.3*Math.sin(a)*(1+.13*Math.cos(u*TAU)),.045*Math.sin(u*TAU)]},10,40,{val:-1})}
-};
 /* shapes that are only dots: a screen of pixels, drifting dust, a ticket, the board's tiles */
 function flat(kind,N,asp=1.5824){const o=new Float32Array(N*8);if(kind=='screen'){const c=Math.floor(Math.sqrt(N*asp)),r=Math.floor(N/c);for(let i=0;i<N;i++){const k=i%(c*r),x=Math.floor(k/r),y=k%r;o.set([(x+.5)/c-.5,.5-(y+.5)/r,0,0,0,1,4,0],i*8)}}
  else if(kind=='dust'){for(let i=0;i<N;i++){const a=rnd()*TAU,r=1.5+rnd()**.6*6.5;o.set([Math.cos(a)*r*1.35,Math.sin(a)*r*.8,-rnd()*22+4,0,0,1,i%23?-1:rnd(),1],i*8)}}
  else if(kind=='tiles'){const C=22,R=9;for(let i=0;i<N;i++){const k=i%(C*R),x=k%C,y=Math.floor(k/C);o.set([(x+.09+rnd()*.82)/C-.5,.5-(y+.07+rnd()*.86)/R,0,0,0,1,5,0],i*8)}}
  else for(let i=0;i<N;i++)o.set([rnd()-.5,rnd()-.5,0,0,0,1,rnd()<.25?2:-1,0],i*8);return o}
-globalThis.SHAPES={make(name,N,split=1,view){seed=11+name.length*97;if(!BUILD[name])return{dots:flat(name,N),mesh:null};const m=new Model();BUILD[name](m);const mesh=new Float32Array(m.v),M=Math.round(N/split),few=view?even(m,M,N,...view):sample(m,M),dots=split==1?few:new Float32Array(N*8);if(split!=1)for(let i=0;i<N;i++){const k=Math.min(M-1,Math.floor(i*M/N))*8;dots.set(few.subarray(k,k+8),i*8)}const b=[1/0,1/0,1/0,-1/0,-1/0,-1/0];if(view)for(let i=0;i<mesh.length;i+=8)for(let k=0;k<3;k++){const p=mesh[i+k];if(p<b[k])b[k]=p;if(p>b[3+k])b[3+k]=p}return{dots,mesh,r:few.r,b}},names:Object.keys(BUILD),track:T,speed:V,count:NP,BUILD,Model,lane,sample,car};
+// a car as seen from view (turn, tilt, all round, height), or one of the flat ones
+globalThis.SHAPES={make(name,N,view){seed=11+name.length*97;if(name!='car')return{dots:flat(name,N),mesh:null};const m=new Model();car(m);const mesh=new Float32Array(m.v),dots=even(m,N,N,...view),b=[1/0,1/0,1/0,-1/0,-1/0,-1/0];for(let i=0;i<mesh.length;i+=8)for(let k=0;k<3;k++){const p=mesh[i+k];if(p<b[k])b[k]=p;if(p>b[3+k])b[3+k]=p}return{dots,mesh,r:dots.r,b}}};
 }

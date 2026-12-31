@@ -99,7 +99,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
 
-2. The ticket and the split-flap board in night-ui.js are ported from React Bits, https://github.com/DavidHDev/react-bits
+2. The ticket and the split-flap board in night-ui.js are ported from React Bits, https://reactbits.dev
 
 MIT + Commons Clause License Condition v1.0
 
@@ -130,3 +130,13 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+
+3. Data behind the pictures of the app
+
+FastF1 (MIT), https://docs.fastf1.dev
+OpenF1 (CC BY-NC-SA), https://openf1.org
+Jolpica F1 (CC BY-NC-SA), https://jolpi.ca
+TracingInsights (Apache-2.0), https://tracinginsights.com
+f1db (CC BY 4.0), https://f1db.com
+Weather data by Open-Meteo.com (CC BY 4.0), https://open-meteo.com

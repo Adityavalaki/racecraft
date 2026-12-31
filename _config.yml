@@ -1,0 +1,2 @@
+# WHY: site/ is only a saved copy of racecraftapp.vercel.app. Its download needs the function there, so it is not published here as a second site.
+exclude: [site]
