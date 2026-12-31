@@ -3,7 +3,7 @@
 {
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)],clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)),calm=matchMedia('(prefers-reduced-motion: reduce)').matches,mob=()=>innerWidth<820;
 const HOME='https://racecraftapp.vercel.app/',ZIP='download'; // the site's own address for the file. It forwards straight to it, so nobody passes through a page full of code
-const FORM=''; // where the board sends a message. Empty: there is no mailbox yet, so nothing is sent and the page says so
+const FORM='https://formspree.io/f/mljnvlnz'; // where the board sends a message: the address of a form service. Empty in the prototype: nothing is sent, and the page says so
 const WIN=/Windows/.test(navigator.userAgent);let rs=5;const rnd=()=>(rs=(rs*16807)%2147483647)/2147483647;
 const GL3D=!!document.createElement('canvas').getContext('webgl2');
 
@@ -116,17 +116,18 @@ new ResizeObserver(dress).observe(face);LETTERS.then(dress);
 const wrap=s=>{const r=[];let l='';for(let q of s.split(/\s+/).filter(Boolean)){while(q.length>COLS){if(l){r.push(l);l=''}r.push(q.slice(0,COLS));q=q.slice(COLS)}if((l+' '+q).trim().length>COLS){r.push(l);l=q}else l=(l+' '+q).trim()}if(l)r.push(l);return r};
 const show=(rows,slow)=>{for(let y=0;y<ROWS;y++){const s=[...(rows[y]||'').toUpperCase()].slice(0,COLS);for(let x=0;x<COLS;x++){const i=y*COLS+x,q=s[x]||' ';if(want[i]!=q)flap(i,q,slow?3:1,slow?x*26+y*70:0)}}};
 const val=()=>({n:$('#nm').value.trim(),t:$('#tp :checked')?.value||'',m:$('#ms').value.trim()}),lamps=n=>$$('#li i').forEach((l,i)=>l.classList.toggle('on',i<n));let busy=false;
-$('#tp').innerHTML=['Question','Idea','Something broke','Just saying hi'].map((t,i)=>`<label><input type="radio" id="tp${i}" name="tp" value="${t}"><span>${t}</span></label>`).join('');
 function sync(slow){const{n,t,m}=val();hush(!m);show([n?'FROM '+n:'TO THE PIT WALL',t||'ABOUT',...(m?wrap(m).slice(-(ROWS-2)):['',...wrap('WHAT WOULD YOU ASK IF YOU COULD STAND ON THE PIT WALL')])],slow);if(!busy)lamps(m?Math.min(5,(t?2:1)+Math.ceil(Math.min(60,m.length)/20)):t?1:0)}
 let begun=false;const start=()=>{if(begun)return;begun=true;window.LAP?.board(null);if(calm){sync();return}busy=true;let n=0;const go=()=>{n++;if(n<=5){lamps(n);setTimeout(go,300)}else{busy=false;sync(1)}};setTimeout(go,150)};
 $('#fm').oninput=()=>{$('#er').textContent='';for(const e of $$('#fm [aria-invalid]'))e.removeAttribute('aria-invalid');sync()};
 const oops=(s,e)=>{$('#er').textContent=s;if(e){e.setAttribute('aria-invalid','true');e.focus()}};
-$('#fm').onsubmit=async e=>{e.preventDefault();const{n,t,m}=val(),em=$('#em'),k=$('#fm .btn');if(k.disabled)return;if(!m)return oops('Write a message first, then press the button again.',$('#ms'));if(!em.validity.valid)return oops('That e-mail address does not look right. Correct it, or leave it empty.',em);
- k.disabled=true;lamps(5);let ok=!FORM;if(FORM)try{ok=(await fetch(FORM,{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({name:n||undefined,email:em.value.trim()||undefined,about:t||undefined,message:m,_gotcha:$('#hp').value}),signal:AbortSignal.timeout(15e3)})).ok}catch{}k.disabled=false;
+// without this script the form goes to the same address the plain way, checked by the browser
+$('#fm').noValidate=true;
+$('#fm').onsubmit=async e=>{e.preventDefault();const{n,m}=val(),em=$('#em'),k=$('#fm .btn'),mail='That e-mail address does not look right. Correct it, or leave it empty.';if(k.disabled)return;if(!m)return oops('Write a message first, then press the button again.',$('#ms'));if(!em.validity.valid)return oops(mail,em);
+ k.disabled=true;lamps(5);let r={ok:!FORM},field;if(FORM)try{r=await fetch(FORM,{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(Object.fromEntries([...new FormData($('#fm'))].filter(q=>q[1].trim()))),signal:AbortSignal.timeout(15e3)});field=(await r.json()).errors?.[0]?.field}catch{}k.disabled=false;
  // the words stay in the form until the service has said yes
- if(!ok){lamps(0);return oops('It did not go through. Your words are still here, so please try again in a minute.')}
+ if(!r.ok){lamps(0);if(field=='email')return oops(mail,em);return oops('It did not go through. Your words are still here, so please try again in a minute.')}
  setTimeout(()=>{lamps(0);hush(false);show(['LIGHTS OUT',n?'THANKS '+n:'THANK YOU','',...wrap(FORM?'YOUR MESSAGE IS ON ITS WAY TO THE PIT WALL':'THIS IS THE PROTOTYPE SO NOTHING WAS SENT')],1)},calm?0:600);
- if(!FORM){$('#oh').textContent='Nothing was sent';$('#ok p').textContent='This is the prototype. On the website this button sends your message straight to the maker of Racecraft.'}$('#bd').classList.add('sent');$('#oh').focus({preventScroll:true})};
+ if(!FORM){$('#oh').textContent='Nothing was sent';$('#ok p').textContent='This is the prototype. On the website this button sends your message to the maker of Racecraft.'}$('#bd').classList.add('sent');$('#oh').focus({preventScroll:true});$('#ok').scrollIntoView({block:'center'})}; // the page is shorter without the form: unscrolled, the thanks would stand above the window
 $('#ed').onclick=()=>{$('#ms').value='';$('#bd').classList.remove('sent');sync(1);$('#ms').focus()};
 
 addEventListener('load',()=>{if(window.LAP)LAP.board(start);else start()})}
